@@ -1,0 +1,318 @@
+# Terraform function vectors: one expression per line, recorded with
+# `terraform console` (scripts/record_vectors.py) as the jsonencode() of the
+# value, or the error. File functions read tests/vectors/files.
+
+# numbers and arithmetic
+1 + 2 * 3
+10 / 4
+1 / 3
+2 / 3 * 3
+0.1 + 0.2
+7 % 3
+-7 % 3
+7 % -3
+1.5 % 1
+-(3)
+1.5e3
+"5" + 1
+"1.5" * "2"
+1 / 0
+10 > 9
+"10" > 9
+1 == 1.0
+1 == "1"
+[1, 2] == [1, 2]
+{ a = 1 } == { a = 1 }
+null == null
+true && false || true
+!true
+abs(-12.5)
+abs(3)
+ceil(1.2)
+ceil(-1.2)
+floor(1.8)
+floor(-1.8)
+log(16, 2)
+log(10, 10)
+max(1, 5, 3)
+max(-1.5, -2)
+min(4, 2.5)
+max([3, 9]...)
+pow(2, 10)
+pow(2, 100)
+pow(2, 0.5)
+signum(-3)
+signum(0)
+signum(12)
+parseint("ff", 16)
+parseint("-101", 2)
+parseint("zZ", 62)
+parseint("12", 3)
+parseint("1x", 10)
+sum([1, 2, 3.5])
+sum([])
+
+# strings
+chomp("hello\n\n")
+chomp("hello\r\n")
+chomp("hello")
+endswith("hello", "lo")
+startswith("hello", "he")
+startswith("hello", "lo")
+strcontains("hello", "ell")
+indent(2, "a\nb\n  c")
+join(", ", ["a", "b", "c"])
+join("-", ["a"], ["b", "c"])
+join(",", [1, true, "x"])
+join(",", [])
+lower("HeLLo")
+upper("héllo")
+title("hello world-foo_bar baz.qux")
+strrev("abc")
+strrev("café")
+substr("hello world", 1, 4)
+substr("hello", -3, -1)
+substr("hello", 0, 10)
+substr("héllo", 1, 2)
+trim("?!hello?!", "!?")
+trimprefix("helloworld", "hello")
+trimprefix("helloworld", "world")
+trimsuffix("helloworld", "world")
+trimspace("  hello\n\t")
+split(",", "a,b,,c")
+split(",", "")
+split("", "abc")
+replace("a-b-c", "-", "+")
+replace("hello world", "/o(r?)/", "0$1")
+replace("2024-01-15", "/(\\d+)-(\\d+)-(\\d+)/", "$3.$2.$1")
+replace("abc", "/(?P<x>b)/", "[$x]")
+replace("aaa", "a", "")
+regex("[a-z]+", "123abc456")
+regex("(\\d+)-(\\d+)", "x 12-34 y")
+regex("(?P<first>\\w+) (?P<last>\\w+)", "Ada Lovelace")
+regex("z", "abc")
+regexall("\\d", "a1b2c3")
+regexall("(\\w)(\\d)", "a1 b2")
+regexall("z", "abc")
+length("hello")
+length("café")
+length([1, 2, 3])
+length({ a = 1, b = 2 })
+length(toset(["a", "a"]))
+length(null)
+
+# format
+format("Hello, %s!", "Ander")
+format("%d items", 3)
+format("%5d|%-5d|%05d", 42, 42, 42)
+format("%.2f", 3.14159)
+format("%f", 1.5)
+format("%.0f", 2.5)
+format("%8.3f|", 3.14159)
+format("%x %X %o %b", 255, 255, 8, 5)
+format("%e", 12345.678)
+format("%g", 0.000012345)
+format("%t", true)
+format("%q", "say \"hi\"")
+format("%v", "s")
+format("%v", 1.5)
+format("%v", [1, "a"])
+format("%#v", { a = 1 })
+format("%#v", "x")
+format("%s", 12)
+format("%.3s", "abcdef")
+format("%10s|%-10s|", "r", "l")
+format("%+d %+d", 5, -5)
+format("%%")
+format("%[2]s %[1]s", "a", "b")
+format("%d", 1.5)
+format("%s")
+formatlist("%s-%s", ["a", "b"], ["1", "2"])
+formatlist("Hello, %s!", ["A", "B"])
+formatlist("%s=%d", "x", [1, 2])
+
+# collections
+alltrue([true, "true"])
+alltrue([])
+alltrue([true, false])
+anytrue([false, true])
+anytrue([])
+chunklist(["a", "b", "c", "d", "e"], 2)
+chunklist([1, 2], 0)
+coalesce("", "b", "c")
+coalesce(null, 1)
+coalesce(1, "a")
+coalesce("", null)
+coalescelist([], ["a"], ["b"])
+compact(["a", "", null, "b"])
+concat(["a"], ["b", "c"], [])
+concat([1], ["x"])
+contains(["a", "b"], "b")
+contains([1, 2], "1")
+contains([[1], [2]], [2])
+distinct(["a", "b", "a", "c", "b"])
+distinct([1, 1, 2])
+element(["a", "b", "c"], 1)
+element(["a", "b", "c"], 4)
+element([], 0)
+element(["a"], -1)
+element(["a", "b", "c"], -1)
+element(["a", "b", "c"], -4)
+flatten([["a", "b"], [], ["c", ["d"]]])
+flatten([1, [2, [3, [4]]]])
+index(["a", "b", "c"], "b")
+index(["a"], "z")
+keys({ b = 1, a = 2, C = 3 })
+values({ b = 1, a = 2 })
+lookup({ a = "ay", b = "bee" }, "a", "what?")
+lookup({ a = "ay" }, "c", "what?")
+lookup({ a = "ay" }, "c")
+matchkeys(["i-1", "i-2", "i-3"], ["us-1", "us-2", "us-1"], ["us-1"])
+merge({ a = 1, b = 2 }, { b = 3, c = 4 })
+merge({ a = 1 }, null, { d = [1] })
+merge()
+one([])
+one(["x"])
+one(["x", "y"])
+range(3)
+range(1, 4)
+range(4, 1)
+range(0, 1, 0.25)
+range(10, 0, -3)
+range(1, 1)
+reverse([1, 2, 3])
+slice(["a", "b", "c", "d"], 1, 3)
+slice(["a"], 0, 2)
+sort(["b", "a", "C", "10", "9"])
+sort([3, 1, 2])
+setproduct(["a", "b"], ["x", "y"])
+setproduct(toset(["b", "a"]), toset(["1"]))
+setunion(["a", "b"], ["b", "c"])
+setintersection(["a", "b", "c"], ["b", "c", "d"], ["c"])
+setsubtract(["a", "b", "c"], ["a", "c"])
+transpose({ a = ["1", "2"], b = ["2", "3"] })
+zipmap(["a", "b"], [1, 2])
+zipmap(["a"], [1, 2])
+toset(["c", "a", "b", "a"])
+toset([3, 1, 2, 1])
+toset([1, "a"])
+tolist(toset(["b", "a"]))
+tolist([1, "a", true])
+tomap({ a = 1, b = "x" })
+tostring(1.5)
+tostring(true)
+tostring(null)
+tostring([1])
+tonumber("42")
+tonumber("4.20")
+tonumber("x")
+tobool("true")
+tobool(1)
+nonsensitive(sensitive("y"))
+
+# encoding
+jsonencode({ b = [1, 2.5, true, null], a = "x<y&z>" })
+jsonencode("é\u2028")
+jsonencode(1 / 3)
+jsondecode("{\"a\": [1, 2.50, true, null], \"b\": {\"c\": \"d\"}}")
+jsondecode("1e2")
+jsondecode("[")
+base64encode("Hello, World!")
+base64encode("café")
+base64decode("SGVsbG8=")
+base64decode("!!")
+urlencode("a b&c=d/é~_.-")
+csvdecode("a,b\n1,2\n3,\"x,y\"")
+csvdecode("a,b\n1")
+
+# hashes
+md5("hello")
+sha1("hello")
+sha256("hello")
+sha512("hello")
+base64sha256("hello")
+base64sha512("hello")
+uuidv5("dns", "example.com")
+uuidv5("url", "https://example.com/")
+uuidv5("6ba7b810-9dad-11d1-80b4-00c04fd430c8", "x")
+
+# files
+file("hello.txt")
+file("utf8.txt")
+file("missing.txt")
+fileexists("hello.txt")
+fileexists("nope.txt")
+filebase64("hello.txt")
+filemd5("hello.txt")
+filesha1("hello.txt")
+filesha256("hello.txt")
+filesha512("hello.txt")
+filebase64sha256("hello.txt")
+filebase64sha512("hello.txt")
+fileset(".", "*.txt")
+fileset("sub", "*")
+fileset(".", "**/*.txt")
+basename("foo/bar/baz.txt")
+basename("foo/bar/")
+basename("")
+dirname("foo/bar/baz.txt")
+dirname("baz.txt")
+dirname("/a/../b/c")
+templatefile("list.tpl", { name = "x", items = ["a", "b"] })
+templatefile("wrap.tpl", { x = 1 })
+templatefile("missing.tpl", {})
+
+# dates
+formatdate("YYYY-MM-DD hh:mm:ss", "2024-03-05T07:08:09Z")
+formatdate("EEEE, DD-MMM-YY hh:mm:ss ZZZ", "2018-01-02T23:12:01Z")
+formatdate("EEE, DD MMM YYYY hh:mm:ss Z", "2018-01-02T23:12:01-08:00")
+formatdate("h:mm AA", "2024-03-05T15:04:05Z")
+formatdate("MMMM D, YYYY 'at' H:mm aa", "2024-12-25T00:30:00+01:00")
+formatdate("YYYY", "not a date")
+timeadd("2024-01-01T00:00:00Z", "10m")
+timeadd("2024-01-01T00:00:00Z", "-1h30m")
+timeadd("2024-01-01T23:00:00+02:00", "2h")
+timeadd("2024-01-01T00:00:00Z", "1.5h")
+timeadd("2024-01-01T00:00:00Z", "1d")
+timecmp("2024-01-01T00:00:00Z", "2024-01-01T01:00:00+01:00")
+timecmp("2024-01-02T00:00:00Z", "2024-01-01T00:00:00Z")
+
+# IP
+cidrhost("10.12.112.0/20", 16)
+cidrhost("10.12.112.0/20", 268)
+cidrhost("10.12.112.0/20", -1)
+cidrhost("fd00:fd12:3456:7890:00a2::/72", 34)
+cidrhost("10.0.0.0/30", 4)
+cidrnetmask("172.16.0.0/12")
+cidrnetmask("10.1.2.3/24")
+cidrsubnet("172.16.0.0/12", 4, 2)
+cidrsubnet("10.1.2.0/24", 4, 15)
+cidrsubnet("fd00:fd12:3456:7890::/56", 16, 162)
+cidrsubnet("10.1.2.3/16", 8, 1)
+cidrsubnet("10.0.0.0/24", 4, 16)
+cidrsubnets("10.1.0.0/16", 4, 4, 8, 4)
+cidrsubnets("fd00:fd12:3456:7890::/56", 16, 16, 16, 32)
+cidrsubnets("10.0.0.0/30", 1, 1, 1)
+
+# expressions
+[for s in ["a", "b"] : upper(s)]
+{ for k, v in { a = 1, b = 2 } : v => k }
+{ for s in ["a", "bb", "cc"] : length(s) => s... }
+[for i, v in ["x", "y"] : "${i}${v}" if i > 0]
+{ for s in ["a", "a"] : s => 1 }
+[for k, v in { b = 1, a = 2 } : k]
+["a", "b"][1]
+{ a = { b = [10, 20] } }.a.b[1]
+[{ n = 1 }, { n = 2 }][*].n
+[{ n = 1 }, { n = 2 }].*.n
+{ n = 3 }[*].n
+true ? 1 : "a"
+false ? 1 : 2
+"x-${1 + 1}-${true}"
+"%{ for x in [1, 2] }<${x}>%{ endfor }"
+"%{ if true }yes%{ else }no%{ endif }"
+try(tonumber("x"), "fallback")
+try({ a = 1 }.b, { a = 1 }.a)
+can(tonumber("x"))
+can(tonumber("1"))
+"${null}"

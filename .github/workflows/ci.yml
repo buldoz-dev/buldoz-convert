@@ -1,0 +1,89 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# The engine repository (buldoz-dev/buldoz, public) at the commit pinned in
+# BULDOZ_REV, and buldoz-python at the commit that engine commit pins in its
+# BULDOZ_PYTHON_REV, are checked out next to this repository: buldoz-core,
+# buldoz-registry and their dependencies are path sources (README §
+# Development). The tests read the fake's bundle and recording from the
+# engine checkout; no provider package is involved.
+
+# A new push to a pull request cancels its run still in progress (other runs
+# are never grouped: each merge finishes).
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: buldoz-convert
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          path: buldoz-convert
+
+      - name: Pinned engine commit
+        id: pin
+        run: echo "rev=$(tr -d '[:space:]' < BULDOZ_REV)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          repository: buldoz-dev/buldoz
+          ref: ${{ steps.pin.outputs.rev }}
+          path: buldoz
+
+      - name: Pinned buldoz-python commit (the engine's)
+        id: python
+        run: echo "rev=$(tr -d '[:space:]' < ../buldoz/BULDOZ_PYTHON_REV)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          repository: buldoz-dev/buldoz-python
+          ref: ${{ steps.python.outputs.rev }}
+          path: buldoz-python
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: buldoz-convert/uv.lock
+
+      - run: uv sync --locked
+      - run: uvx ruff@0.17.8 check .
+      - run: uv run pytest
+
+  # Parser fidelity (tf-convert § HCL parsing): hashicorp/hcl v2 parses the
+  # corpus (oracle/main.go, dev-only, never shipped); its output must equal
+  # the committed tests/corpus/oracle.json, which test_oracle.py compares
+  # with tree-sitter-hcl's parse in the test job.
+  oracle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: oracle/go.mod
+          cache-dependency-path: oracle/go.sum
+
+      - name: Dump the corpus with hashicorp/hcl
+        working-directory: oracle
+        run: go run . ../tests/corpus > ../tests/corpus/oracle.json
+
+      - name: The committed oracle output is current
+        run: git diff --exit-code --stat tests/corpus/oracle.json
