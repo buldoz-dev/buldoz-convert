@@ -1,0 +1,29 @@
+bdz convert --dry-run: tests/cases/fake (2 file(s), 2 module(s)); nothing written
+
+Resources:     7 native, 1 plain
+Data sources:  1 backend
+Modules:       1 local, 1 registry
+Functions:     5 language, 1 interp, 2 catalog
+
+Resources and data sources
+  main.tf:48               fake_parent.main                   native    fake:Parent  [tfmap generated]
+  main.tf:54               fake_tagged.web                    native    fake:Tagged  count: 2 (config)  [tfmap generated]
+  main.tf:61               fake_tagged.optional               native    fake:Tagged  toggle: 1 (config)  [tfmap generated]
+  main.tf:66               fake_named.by_port                 native    fake:Named  for_each: 2 key(s) (config)  [tfmap generated]
+  main.tf:74               fake_member.owner                  native    fake:Member  [tfmap generated]
+  main.tf:79               fake_secretive.token               native    fake:Secretive  [tfmap generated]
+  main.tf:95               random_id.suffix                   plain     tfrandom:random_id  (no registry bundle maps hashicorp/random)
+  modules/rules/main.tf:17 module.rules.fake_rule.port        native    fake:Rule  count: 2 (config)  [tfmap generated]
+  main.tf:46               data.fake_caller_identity.current  backend   backend facts
+
+Module calls
+  main.tf:84 module.rules  local ./modules/rules
+  main.tf:90 module.registry_vpc  registry terraform-aws-modules/vpc/aws — not converted yet (registry and git modules: build step C8)
+
+Needs a human (3)
+  - main.tf:31 variable 'api_token' is sensitive: create its secret ref (never copied from tfvars)
+  - main.tf:36 variable 'owner' has no value: set config key 'owner'
+  - main.tf:71 fake_named.by_port: Unknown: no native target property yet (TODO; input to the property track)
+
+Diagnostics
+  warning: main.tf:71: fake_named.by_port: buldoz/fake 2026.12.0 has no argument 'Unknown'

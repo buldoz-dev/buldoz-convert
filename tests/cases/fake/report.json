@@ -1,0 +1,449 @@
+{
+  "behaviour_differences": [],
+  "blocks": {
+    "check": 0,
+    "import": 0,
+    "moved": 0,
+    "removed": 0
+  },
+  "convert_report": 1,
+  "data_sources": [
+    {
+      "address": "data.fake_caller_identity.current",
+      "instances": {
+        "kind": "single"
+      },
+      "origin": "main.tf:46",
+      "provider": "buldoz/fake",
+      "rung": "backend",
+      "target": {
+        "backend": {
+          "account": "account",
+          "partition": "partition"
+        }
+      },
+      "tfmap": "curated"
+    }
+  ],
+  "diagnostics": [
+    {
+      "message": "fake_named.by_port: buldoz/fake 2026.12.0 has no argument 'Unknown'",
+      "origin": "main.tf:71",
+      "severity": "warning"
+    }
+  ],
+  "functions": {
+    "cidrsubnet": {
+      "catalog": 1
+    },
+    "format": {
+      "interp": 1
+    },
+    "jsonencode": {
+      "catalog": 1
+    },
+    "length": {
+      "language": 1
+    },
+    "lower": {
+      "language": 1
+    },
+    "merge": {
+      "language": 1
+    },
+    "tonumber": {
+      "language": 1
+    },
+    "upper": {
+      "language": 1
+    }
+  },
+  "modules": [
+    {
+      "address": "module.rules",
+      "instances": {
+        "kind": "single"
+      },
+      "kind": "local",
+      "origin": "main.tf:84",
+      "path": "modules/rules",
+      "source": "./modules/rules"
+    },
+    {
+      "address": "module.registry_vpc",
+      "instances": {
+        "kind": "single"
+      },
+      "kind": "registry",
+      "origin": "main.tf:90",
+      "source": "terraform-aws-modules/vpc/aws",
+      "status": "not converted yet (registry and git modules: build step C8)",
+      "version": "5.1.0"
+    }
+  ],
+  "needs_a_human": [
+    {
+      "kind": "sensitive_variable",
+      "message": "variable 'api_token' is sensitive: create its secret ref (never copied from tfvars)",
+      "origin": "main.tf:31"
+    },
+    {
+      "kind": "config_value",
+      "message": "variable 'owner' has no value: set config key 'owner'",
+      "origin": "main.tf:36"
+    },
+    {
+      "address": "fake_named.by_port",
+      "kind": "todo_attribute",
+      "message": "Unknown: no native target property yet (TODO; input to the property track)",
+      "origin": "main.tf:71"
+    }
+  ],
+  "providers": [
+    {
+      "name": "fake",
+      "origin": "main.tf:12"
+    }
+  ],
+  "resources": [
+    {
+      "address": "fake_parent.main",
+      "attributes": {
+        "mapped": [
+          {
+            "attr": "Name",
+            "path": [
+              "Name"
+            ]
+          },
+          {
+            "attr": "Description",
+            "path": [
+              "Description"
+            ]
+          },
+          {
+            "attr": "Tags",
+            "path": [
+              "Tags"
+            ]
+          }
+        ]
+      },
+      "instances": {
+        "kind": "single"
+      },
+      "origin": "main.tf:48",
+      "provider": "buldoz/fake",
+      "rung": "native",
+      "target": {
+        "type": "fake:Parent"
+      },
+      "tfmap": "generated"
+    },
+    {
+      "address": "fake_tagged.web",
+      "attributes": {
+        "mapped": [
+          {
+            "attr": "Name",
+            "path": [
+              "Name"
+            ]
+          },
+          {
+            "attr": "Mode",
+            "path": [
+              "Mode"
+            ]
+          },
+          {
+            "attr": "Tags",
+            "path": [
+              "Tags"
+            ]
+          }
+        ]
+      },
+      "instances": {
+        "count": 2,
+        "kind": "count",
+        "reads": [
+          "var.replicas"
+        ],
+        "status": "config"
+      },
+      "origin": "main.tf:54",
+      "provider": "buldoz/fake",
+      "rung": "native",
+      "target": {
+        "type": "fake:Tagged"
+      },
+      "tfmap": "generated"
+    },
+    {
+      "address": "fake_tagged.optional",
+      "attributes": {
+        "mapped": [
+          {
+            "attr": "Name",
+            "path": [
+              "Name"
+            ]
+          }
+        ]
+      },
+      "instances": {
+        "count": 1,
+        "kind": "toggle",
+        "reads": [
+          "var.stage"
+        ],
+        "status": "config"
+      },
+      "origin": "main.tf:61",
+      "provider": "buldoz/fake",
+      "rung": "native",
+      "target": {
+        "type": "fake:Tagged"
+      },
+      "tfmap": "generated"
+    },
+    {
+      "address": "fake_named.by_port",
+      "attributes": {
+        "mapped": [
+          {
+            "attr": "Name",
+            "path": [
+              "Name"
+            ]
+          },
+          {
+            "attr": "Policy",
+            "path": [
+              "Policy"
+            ]
+          },
+          {
+            "attr": "Target",
+            "path": [
+              "Target"
+            ]
+          }
+        ],
+        "todo": [
+          {
+            "attr": "Unknown",
+            "origin": "main.tf:71",
+            "why": "no native target property yet"
+          }
+        ]
+      },
+      "instances": {
+        "keys": [
+          "443",
+          "80"
+        ],
+        "kind": "for_each",
+        "reads": [
+          "var.ports"
+        ],
+        "status": "config"
+      },
+      "origin": "main.tf:66",
+      "provider": "buldoz/fake",
+      "rung": "native",
+      "target": {
+        "type": "fake:Named"
+      },
+      "tfmap": "generated"
+    },
+    {
+      "address": "fake_member.owner",
+      "attributes": {
+        "mapped": [
+          {
+            "attr": "GroupId",
+            "path": [
+              "GroupId"
+            ]
+          },
+          {
+            "attr": "MemberName",
+            "path": [
+              "MemberName"
+            ]
+          }
+        ]
+      },
+      "instances": {
+        "kind": "single"
+      },
+      "origin": "main.tf:74",
+      "provider": "buldoz/fake",
+      "rung": "native",
+      "target": {
+        "type": "fake:Member"
+      },
+      "tfmap": "generated"
+    },
+    {
+      "address": "fake_secretive.token",
+      "attributes": {
+        "mapped": [
+          {
+            "attr": "Owner",
+            "path": [
+              "Owner"
+            ]
+          },
+          {
+            "attr": "Password",
+            "path": [
+              "Password"
+            ]
+          }
+        ]
+      },
+      "instances": {
+        "kind": "single"
+      },
+      "origin": "main.tf:79",
+      "provider": "buldoz/fake",
+      "rung": "native",
+      "target": {
+        "type": "fake:Secretive"
+      },
+      "tfmap": "generated"
+    },
+    {
+      "address": "random_id.suffix",
+      "instances": {
+        "kind": "single"
+      },
+      "origin": "main.tf:95",
+      "provider": "hashicorp/random",
+      "reason": "no registry bundle maps hashicorp/random",
+      "rung": "plain",
+      "target": {
+        "type": "tfrandom:random_id"
+      }
+    },
+    {
+      "address": "module.rules.fake_rule.port",
+      "attributes": {
+        "mapped": [
+          {
+            "attr": "ParentId",
+            "path": [
+              "ParentId"
+            ]
+          },
+          {
+            "attr": "Port",
+            "path": [
+              "Port"
+            ]
+          },
+          {
+            "attr": "Cidr",
+            "path": [
+              "Cidr"
+            ]
+          }
+        ]
+      },
+      "instances": {
+        "count": 2,
+        "kind": "count",
+        "reads": [
+          "var.ports"
+        ],
+        "status": "config"
+      },
+      "origin": "modules/rules/main.tf:17",
+      "provider": "buldoz/fake",
+      "rung": "native",
+      "target": {
+        "type": "fake:Rule"
+      },
+      "tfmap": "generated"
+    }
+  ],
+  "source": {
+    "envs": [],
+    "files": 2,
+    "modules": 2,
+    "root": "tests/cases/fake",
+    "sources_hash": "sha256:8fe116eef43bb0cd4271bde5d8bb23d5108bd50c13ead30a13a5e1d0f5b8ad3f",
+    "tfvars": [
+      "terraform.tfvars"
+    ]
+  },
+  "summary": {
+    "data_sources": {
+      "backend": 1,
+      "get": 0,
+      "lookup": 0,
+      "mechanism": 0,
+      "remote_state": 0,
+      "todo": 0
+    },
+    "functions": {
+      "by_design": 0,
+      "catalog": 2,
+      "cel": 0,
+      "interp": 1,
+      "language": 5,
+      "provider": 0,
+      "todo": 0
+    },
+    "modules": {
+      "git": 0,
+      "local": 1,
+      "other": 0,
+      "registry": 1
+    },
+    "needs_a_human": 3,
+    "resources": {
+      "fallback": 0,
+      "folded": 0,
+      "mechanism": 0,
+      "native": 7,
+      "plain": 1,
+      "todo": 0
+    }
+  },
+  "tfmaps": {
+    "fake": "sha256:b2fbcc8a0ed0fda9e81029a566f45626d9b12e451fdca68edd472e20bc6d2f5e"
+  },
+  "variables": [
+    {
+      "name": "stage",
+      "origin": "main.tf:17",
+      "value": "tfvars"
+    },
+    {
+      "name": "replicas",
+      "origin": "main.tf:21",
+      "value": "tfvars"
+    },
+    {
+      "name": "ports",
+      "origin": "main.tf:26",
+      "value": "default"
+    },
+    {
+      "name": "api_token",
+      "origin": "main.tf:31",
+      "sensitive": true,
+      "value": "none"
+    },
+    {
+      "name": "owner",
+      "origin": "main.tf:36",
+      "value": "none"
+    }
+  ]
+}

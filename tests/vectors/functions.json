@@ -1,0 +1,1185 @@
+{
+ "recorded_with": "Terraform v1.17.3",
+ "vectors": [
+  {
+   "expr": "1 + 2 * 3",
+   "json": "7"
+  },
+  {
+   "expr": "10 / 4",
+   "json": "2.5"
+  },
+  {
+   "expr": "1 / 3",
+   "json": "0.33333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333335"
+  },
+  {
+   "expr": "2 / 3 * 3",
+   "json": "2"
+  },
+  {
+   "expr": "0.1 + 0.2",
+   "json": "0.3"
+  },
+  {
+   "expr": "7 % 3",
+   "json": "1"
+  },
+  {
+   "expr": "-7 % 3",
+   "json": "-1"
+  },
+  {
+   "expr": "7 % -3",
+   "json": "1"
+  },
+  {
+   "expr": "1.5 % 1",
+   "json": "0.5"
+  },
+  {
+   "expr": "-(3)",
+   "json": "-3"
+  },
+  {
+   "expr": "1.5e3",
+   "json": "1500"
+  },
+  {
+   "expr": "\"5\" + 1",
+   "json": "6"
+  },
+  {
+   "expr": "\"1.5\" * \"2\"",
+   "json": "3"
+  },
+  {
+   "expr": "1 / 0",
+   "error": "Error in function call"
+  },
+  {
+   "expr": "10 > 9",
+   "json": "true"
+  },
+  {
+   "expr": "\"10\" > 9",
+   "json": "true"
+  },
+  {
+   "expr": "1 == 1.0",
+   "json": "true"
+  },
+  {
+   "expr": "1 == \"1\"",
+   "json": "false"
+  },
+  {
+   "expr": "[1, 2] == [1, 2]",
+   "json": "true"
+  },
+  {
+   "expr": "{ a = 1 } == { a = 1 }",
+   "json": "true"
+  },
+  {
+   "expr": "null == null",
+   "json": "true"
+  },
+  {
+   "expr": "true && false || true",
+   "json": "true"
+  },
+  {
+   "expr": "!true",
+   "json": "false"
+  },
+  {
+   "expr": "abs(-12.5)",
+   "json": "12.5"
+  },
+  {
+   "expr": "abs(3)",
+   "json": "3"
+  },
+  {
+   "expr": "ceil(1.2)",
+   "json": "2"
+  },
+  {
+   "expr": "ceil(-1.2)",
+   "json": "-1"
+  },
+  {
+   "expr": "floor(1.8)",
+   "json": "1"
+  },
+  {
+   "expr": "floor(-1.8)",
+   "json": "-2"
+  },
+  {
+   "expr": "log(16, 2)",
+   "json": "4"
+  },
+  {
+   "expr": "log(10, 10)",
+   "json": "1"
+  },
+  {
+   "expr": "max(1, 5, 3)",
+   "json": "5"
+  },
+  {
+   "expr": "max(-1.5, -2)",
+   "json": "-1.5"
+  },
+  {
+   "expr": "min(4, 2.5)",
+   "json": "2.5"
+  },
+  {
+   "expr": "max([3, 9]...)",
+   "json": "9"
+  },
+  {
+   "expr": "pow(2, 10)",
+   "json": "1024"
+  },
+  {
+   "expr": "pow(2, 100)",
+   "json": "1267650600228229400000000000000"
+  },
+  {
+   "expr": "pow(2, 0.5)",
+   "json": "1.4142135623730951"
+  },
+  {
+   "expr": "signum(-3)",
+   "json": "-1"
+  },
+  {
+   "expr": "signum(0)",
+   "json": "0"
+  },
+  {
+   "expr": "signum(12)",
+   "json": "1"
+  },
+  {
+   "expr": "parseint(\"ff\", 16)",
+   "json": "255"
+  },
+  {
+   "expr": "parseint(\"-101\", 2)",
+   "json": "-5"
+  },
+  {
+   "expr": "parseint(\"zZ\", 62)",
+   "json": "2231"
+  },
+  {
+   "expr": "parseint(\"12\", 3)",
+   "json": "5"
+  },
+  {
+   "expr": "parseint(\"1x\", 10)",
+   "error": "Invalid function argument"
+  },
+  {
+   "expr": "sum([1, 2, 3.5])",
+   "json": "6.5"
+  },
+  {
+   "expr": "sum([])",
+   "error": "Invalid function argument"
+  },
+  {
+   "expr": "chomp(\"hello\\n\\n\")",
+   "json": "\"hello\""
+  },
+  {
+   "expr": "chomp(\"hello\\r\\n\")",
+   "json": "\"hello\""
+  },
+  {
+   "expr": "chomp(\"hello\")",
+   "json": "\"hello\""
+  },
+  {
+   "expr": "endswith(\"hello\", \"lo\")",
+   "json": "true"
+  },
+  {
+   "expr": "startswith(\"hello\", \"he\")",
+   "json": "true"
+  },
+  {
+   "expr": "startswith(\"hello\", \"lo\")",
+   "json": "false"
+  },
+  {
+   "expr": "strcontains(\"hello\", \"ell\")",
+   "json": "true"
+  },
+  {
+   "expr": "indent(2, \"a\\nb\\n  c\")",
+   "json": "\"a\\n  b\\n    c\""
+  },
+  {
+   "expr": "join(\", \", [\"a\", \"b\", \"c\"])",
+   "json": "\"a, b, c\""
+  },
+  {
+   "expr": "join(\"-\", [\"a\"], [\"b\", \"c\"])",
+   "json": "\"a-b-c\""
+  },
+  {
+   "expr": "join(\",\", [1, true, \"x\"])",
+   "json": "\"1,true,x\""
+  },
+  {
+   "expr": "join(\",\", [])",
+   "json": "\"\""
+  },
+  {
+   "expr": "lower(\"HeLLo\")",
+   "json": "\"hello\""
+  },
+  {
+   "expr": "upper(\"héllo\")",
+   "json": "\"HÉLLO\""
+  },
+  {
+   "expr": "title(\"hello world-foo_bar baz.qux\")",
+   "json": "\"Hello World-Foo_bar Baz.Qux\""
+  },
+  {
+   "expr": "strrev(\"abc\")",
+   "json": "\"cba\""
+  },
+  {
+   "expr": "strrev(\"café\")",
+   "json": "\"éfac\""
+  },
+  {
+   "expr": "substr(\"hello world\", 1, 4)",
+   "json": "\"ello\""
+  },
+  {
+   "expr": "substr(\"hello\", -3, -1)",
+   "json": "\"llo\""
+  },
+  {
+   "expr": "substr(\"hello\", 0, 10)",
+   "json": "\"hello\""
+  },
+  {
+   "expr": "substr(\"héllo\", 1, 2)",
+   "json": "\"él\""
+  },
+  {
+   "expr": "trim(\"?!hello?!\", \"!?\")",
+   "json": "\"hello\""
+  },
+  {
+   "expr": "trimprefix(\"helloworld\", \"hello\")",
+   "json": "\"world\""
+  },
+  {
+   "expr": "trimprefix(\"helloworld\", \"world\")",
+   "json": "\"helloworld\""
+  },
+  {
+   "expr": "trimsuffix(\"helloworld\", \"world\")",
+   "json": "\"hello\""
+  },
+  {
+   "expr": "trimspace(\"  hello\\n\\t\")",
+   "json": "\"hello\""
+  },
+  {
+   "expr": "split(\",\", \"a,b,,c\")",
+   "json": "[\"a\",\"b\",\"\",\"c\"]"
+  },
+  {
+   "expr": "split(\",\", \"\")",
+   "json": "[\"\"]"
+  },
+  {
+   "expr": "split(\"\", \"abc\")",
+   "json": "[\"a\",\"b\",\"c\"]"
+  },
+  {
+   "expr": "replace(\"a-b-c\", \"-\", \"+\")",
+   "json": "\"a+b+c\""
+  },
+  {
+   "expr": "replace(\"hello world\", \"/o(r?)/\", \"0$1\")",
+   "json": "\"hell0 w0rld\""
+  },
+  {
+   "expr": "replace(\"2024-01-15\", \"/(\\\\d+)-(\\\\d+)-(\\\\d+)/\", \"$3.$2.$1\")",
+   "json": "\"15.01.2024\""
+  },
+  {
+   "expr": "replace(\"abc\", \"/(?P<x>b)/\", \"[$x]\")",
+   "json": "\"a[b]c\""
+  },
+  {
+   "expr": "replace(\"aaa\", \"a\", \"\")",
+   "json": "\"\""
+  },
+  {
+   "expr": "regex(\"[a-z]+\", \"123abc456\")",
+   "json": "\"abc\""
+  },
+  {
+   "expr": "regex(\"(\\\\d+)-(\\\\d+)\", \"x 12-34 y\")",
+   "json": "[\"12\",\"34\"]"
+  },
+  {
+   "expr": "regex(\"(?P<first>\\\\w+) (?P<last>\\\\w+)\", \"Ada Lovelace\")",
+   "json": "{\"first\":\"Ada\",\"last\":\"Lovelace\"}"
+  },
+  {
+   "expr": "regex(\"z\", \"abc\")",
+   "error": "Error in function call"
+  },
+  {
+   "expr": "regexall(\"\\\\d\", \"a1b2c3\")",
+   "json": "[\"1\",\"2\",\"3\"]"
+  },
+  {
+   "expr": "regexall(\"(\\\\w)(\\\\d)\", \"a1 b2\")",
+   "json": "[[\"a\",\"1\"],[\"b\",\"2\"]]"
+  },
+  {
+   "expr": "regexall(\"z\", \"abc\")",
+   "json": "[]"
+  },
+  {
+   "expr": "length(\"hello\")",
+   "json": "5"
+  },
+  {
+   "expr": "length(\"café\")",
+   "json": "4"
+  },
+  {
+   "expr": "length([1, 2, 3])",
+   "json": "3"
+  },
+  {
+   "expr": "length({ a = 1, b = 2 })",
+   "json": "2"
+  },
+  {
+   "expr": "length(toset([\"a\", \"a\"]))",
+   "json": "1"
+  },
+  {
+   "expr": "length(null)",
+   "error": "Invalid function argument"
+  },
+  {
+   "expr": "format(\"Hello, %s!\", \"Ander\")",
+   "json": "\"Hello, Ander!\""
+  },
+  {
+   "expr": "format(\"%d items\", 3)",
+   "json": "\"3 items\""
+  },
+  {
+   "expr": "format(\"%5d|%-5d|%05d\", 42, 42, 42)",
+   "json": "\"   42|42   |00042\""
+  },
+  {
+   "expr": "format(\"%.2f\", 3.14159)",
+   "json": "\"3.14\""
+  },
+  {
+   "expr": "format(\"%f\", 1.5)",
+   "json": "\"1.500000\""
+  },
+  {
+   "expr": "format(\"%.0f\", 2.5)",
+   "json": "\"2\""
+  },
+  {
+   "expr": "format(\"%8.3f|\", 3.14159)",
+   "json": "\"   3.142|\""
+  },
+  {
+   "expr": "format(\"%x %X %o %b\", 255, 255, 8, 5)",
+   "json": "\"ff FF 10 101\""
+  },
+  {
+   "expr": "format(\"%e\", 12345.678)",
+   "json": "\"1.234568e+04\""
+  },
+  {
+   "expr": "format(\"%g\", 0.000012345)",
+   "json": "\"1.2345e-05\""
+  },
+  {
+   "expr": "format(\"%t\", true)",
+   "json": "\"true\""
+  },
+  {
+   "expr": "format(\"%q\", \"say \\\"hi\\\"\")",
+   "json": "\"\\\"say \\\\\\\"hi\\\\\\\"\\\"\""
+  },
+  {
+   "expr": "format(\"%v\", \"s\")",
+   "json": "\"s\""
+  },
+  {
+   "expr": "format(\"%v\", 1.5)",
+   "json": "\"1.5\""
+  },
+  {
+   "expr": "format(\"%v\", [1, \"a\"])",
+   "json": "\"[1,\\\"a\\\"]\""
+  },
+  {
+   "expr": "format(\"%#v\", { a = 1 })",
+   "json": "\"{\\\"a\\\":1}\""
+  },
+  {
+   "expr": "format(\"%#v\", \"x\")",
+   "json": "\"\\\"x\\\"\""
+  },
+  {
+   "expr": "format(\"%s\", 12)",
+   "json": "\"12\""
+  },
+  {
+   "expr": "format(\"%.3s\", \"abcdef\")",
+   "json": "\"abc\""
+  },
+  {
+   "expr": "format(\"%10s|%-10s|\", \"r\", \"l\")",
+   "json": "\"         r|l         |\""
+  },
+  {
+   "expr": "format(\"%+d %+d\", 5, -5)",
+   "json": "\"+5 -5\""
+  },
+  {
+   "expr": "format(\"%%\")",
+   "json": "\"%\""
+  },
+  {
+   "expr": "format(\"%[2]s %[1]s\", \"a\", \"b\")",
+   "json": "\"b a\""
+  },
+  {
+   "expr": "format(\"%d\", 1.5)",
+   "error": "Error in function call"
+  },
+  {
+   "expr": "format(\"%s\")",
+   "error": "Error in function call"
+  },
+  {
+   "expr": "formatlist(\"%s-%s\", [\"a\", \"b\"], [\"1\", \"2\"])",
+   "json": "[\"a-1\",\"b-2\"]"
+  },
+  {
+   "expr": "formatlist(\"Hello, %s!\", [\"A\", \"B\"])",
+   "json": "[\"Hello, A!\",\"Hello, B!\"]"
+  },
+  {
+   "expr": "formatlist(\"%s=%d\", \"x\", [1, 2])",
+   "json": "[\"x=1\",\"x=2\"]"
+  },
+  {
+   "expr": "alltrue([true, \"true\"])",
+   "json": "true"
+  },
+  {
+   "expr": "alltrue([])",
+   "json": "true"
+  },
+  {
+   "expr": "alltrue([true, false])",
+   "json": "false"
+  },
+  {
+   "expr": "anytrue([false, true])",
+   "json": "true"
+  },
+  {
+   "expr": "anytrue([])",
+   "json": "false"
+  },
+  {
+   "expr": "chunklist([\"a\", \"b\", \"c\", \"d\", \"e\"], 2)",
+   "json": "[[\"a\",\"b\"],[\"c\",\"d\"],[\"e\"]]"
+  },
+  {
+   "expr": "chunklist([1, 2], 0)",
+   "json": "[[1,2]]"
+  },
+  {
+   "expr": "coalesce(\"\", \"b\", \"c\")",
+   "json": "\"b\""
+  },
+  {
+   "expr": "coalesce(null, 1)",
+   "json": "1"
+  },
+  {
+   "expr": "coalesce(1, \"a\")",
+   "json": "\"1\""
+  },
+  {
+   "expr": "coalesce(\"\", null)",
+   "error": "Error in function call"
+  },
+  {
+   "expr": "coalescelist([], [\"a\"], [\"b\"])",
+   "json": "[\"a\"]"
+  },
+  {
+   "expr": "compact([\"a\", \"\", null, \"b\"])",
+   "json": "[\"a\",\"b\"]"
+  },
+  {
+   "expr": "concat([\"a\"], [\"b\", \"c\"], [])",
+   "json": "[\"a\",\"b\",\"c\"]"
+  },
+  {
+   "expr": "concat([1], [\"x\"])",
+   "json": "[1,\"x\"]"
+  },
+  {
+   "expr": "contains([\"a\", \"b\"], \"b\")",
+   "json": "true"
+  },
+  {
+   "expr": "contains([1, 2], \"1\")",
+   "json": "false"
+  },
+  {
+   "expr": "contains([[1], [2]], [2])",
+   "json": "true"
+  },
+  {
+   "expr": "distinct([\"a\", \"b\", \"a\", \"c\", \"b\"])",
+   "json": "[\"a\",\"b\",\"c\"]"
+  },
+  {
+   "expr": "distinct([1, 1, 2])",
+   "json": "[1,2]"
+  },
+  {
+   "expr": "element([\"a\", \"b\", \"c\"], 1)",
+   "json": "\"b\""
+  },
+  {
+   "expr": "element([\"a\", \"b\", \"c\"], 4)",
+   "json": "\"b\""
+  },
+  {
+   "expr": "element([], 0)",
+   "error": "Error in function call"
+  },
+  {
+   "expr": "element([\"a\"], -1)",
+   "json": "\"a\""
+  },
+  {
+   "expr": "element([\"a\", \"b\", \"c\"], -1)",
+   "json": "\"c\""
+  },
+  {
+   "expr": "element([\"a\", \"b\", \"c\"], -4)",
+   "json": "\"c\""
+  },
+  {
+   "expr": "flatten([[\"a\", \"b\"], [], [\"c\", [\"d\"]]])",
+   "json": "[\"a\",\"b\",\"c\",\"d\"]"
+  },
+  {
+   "expr": "flatten([1, [2, [3, [4]]]])",
+   "json": "[1,2,3,4]"
+  },
+  {
+   "expr": "index([\"a\", \"b\", \"c\"], \"b\")",
+   "json": "1"
+  },
+  {
+   "expr": "index([\"a\"], \"z\")",
+   "error": "Error in function call"
+  },
+  {
+   "expr": "keys({ b = 1, a = 2, C = 3 })",
+   "json": "[\"C\",\"a\",\"b\"]"
+  },
+  {
+   "expr": "values({ b = 1, a = 2 })",
+   "json": "[2,1]"
+  },
+  {
+   "expr": "lookup({ a = \"ay\", b = \"bee\" }, \"a\", \"what?\")",
+   "json": "\"ay\""
+  },
+  {
+   "expr": "lookup({ a = \"ay\" }, \"c\", \"what?\")",
+   "json": "\"what?\""
+  },
+  {
+   "expr": "lookup({ a = \"ay\" }, \"c\")",
+   "error": "Invalid function argument"
+  },
+  {
+   "expr": "matchkeys([\"i-1\", \"i-2\", \"i-3\"], [\"us-1\", \"us-2\", \"us-1\"], [\"us-1\"])",
+   "json": "[\"i-1\",\"i-3\"]"
+  },
+  {
+   "expr": "merge({ a = 1, b = 2 }, { b = 3, c = 4 })",
+   "json": "{\"a\":1,\"b\":3,\"c\":4}"
+  },
+  {
+   "expr": "merge({ a = 1 }, null, { d = [1] })",
+   "json": "{\"a\":1,\"d\":[1]}"
+  },
+  {
+   "expr": "merge()",
+   "json": "{}"
+  },
+  {
+   "expr": "one([])",
+   "json": "null"
+  },
+  {
+   "expr": "one([\"x\"])",
+   "json": "\"x\""
+  },
+  {
+   "expr": "one([\"x\", \"y\"])",
+   "error": "Invalid function argument"
+  },
+  {
+   "expr": "range(3)",
+   "json": "[0,1,2]"
+  },
+  {
+   "expr": "range(1, 4)",
+   "json": "[1,2,3]"
+  },
+  {
+   "expr": "range(4, 1)",
+   "json": "[4,3,2]"
+  },
+  {
+   "expr": "range(0, 1, 0.25)",
+   "json": "[0,0.25,0.5,0.75]"
+  },
+  {
+   "expr": "range(10, 0, -3)",
+   "json": "[10,7,4,1]"
+  },
+  {
+   "expr": "range(1, 1)",
+   "json": "[]"
+  },
+  {
+   "expr": "reverse([1, 2, 3])",
+   "json": "[3,2,1]"
+  },
+  {
+   "expr": "slice([\"a\", \"b\", \"c\", \"d\"], 1, 3)",
+   "json": "[\"b\",\"c\"]"
+  },
+  {
+   "expr": "slice([\"a\"], 0, 2)",
+   "error": "Invalid function argument"
+  },
+  {
+   "expr": "sort([\"b\", \"a\", \"C\", \"10\", \"9\"])",
+   "json": "[\"10\",\"9\",\"C\",\"a\",\"b\"]"
+  },
+  {
+   "expr": "sort([3, 1, 2])",
+   "json": "[\"1\",\"2\",\"3\"]"
+  },
+  {
+   "expr": "setproduct([\"a\", \"b\"], [\"x\", \"y\"])",
+   "json": "[[\"a\",\"x\"],[\"a\",\"y\"],[\"b\",\"x\"],[\"b\",\"y\"]]"
+  },
+  {
+   "expr": "setproduct(toset([\"b\", \"a\"]), toset([\"1\"]))",
+   "json": "[[\"a\",\"1\"],[\"b\",\"1\"]]"
+  },
+  {
+   "expr": "setunion([\"a\", \"b\"], [\"b\", \"c\"])",
+   "json": "[\"a\",\"b\",\"c\"]"
+  },
+  {
+   "expr": "setintersection([\"a\", \"b\", \"c\"], [\"b\", \"c\", \"d\"], [\"c\"])",
+   "json": "[\"c\"]"
+  },
+  {
+   "expr": "setsubtract([\"a\", \"b\", \"c\"], [\"a\", \"c\"])",
+   "json": "[\"b\"]"
+  },
+  {
+   "expr": "transpose({ a = [\"1\", \"2\"], b = [\"2\", \"3\"] })",
+   "json": "{\"1\":[\"a\"],\"2\":[\"a\",\"b\"],\"3\":[\"b\"]}"
+  },
+  {
+   "expr": "zipmap([\"a\", \"b\"], [1, 2])",
+   "json": "{\"a\":1,\"b\":2}"
+  },
+  {
+   "expr": "zipmap([\"a\"], [1, 2])",
+   "error": "Error in function call"
+  },
+  {
+   "expr": "toset([\"c\", \"a\", \"b\", \"a\"])",
+   "json": "[\"a\",\"b\",\"c\"]"
+  },
+  {
+   "expr": "toset([3, 1, 2, 1])",
+   "json": "[1,2,3]"
+  },
+  {
+   "expr": "toset([1, \"a\"])",
+   "json": "[\"1\",\"a\"]"
+  },
+  {
+   "expr": "tolist(toset([\"b\", \"a\"]))",
+   "json": "[\"a\",\"b\"]"
+  },
+  {
+   "expr": "tolist([1, \"a\", true])",
+   "json": "[\"1\",\"a\",\"true\"]"
+  },
+  {
+   "expr": "tomap({ a = 1, b = \"x\" })",
+   "json": "{\"a\":\"1\",\"b\":\"x\"}"
+  },
+  {
+   "expr": "tostring(1.5)",
+   "json": "\"1.5\""
+  },
+  {
+   "expr": "tostring(true)",
+   "json": "\"true\""
+  },
+  {
+   "expr": "tostring(null)",
+   "json": "null"
+  },
+  {
+   "expr": "tostring([1])",
+   "error": "Invalid function argument"
+  },
+  {
+   "expr": "tonumber(\"42\")",
+   "json": "42"
+  },
+  {
+   "expr": "tonumber(\"4.20\")",
+   "json": "4.2"
+  },
+  {
+   "expr": "tonumber(\"x\")",
+   "error": "Invalid function argument"
+  },
+  {
+   "expr": "tobool(\"true\")",
+   "json": "true"
+  },
+  {
+   "expr": "tobool(1)",
+   "error": "Invalid function argument"
+  },
+  {
+   "expr": "nonsensitive(sensitive(\"y\"))",
+   "json": "\"y\""
+  },
+  {
+   "expr": "jsonencode({ b = [1, 2.5, true, null], a = \"x<y&z>\" })",
+   "json": "\"{\\\"a\\\":\\\"x\\\\u003cy\\\\u0026z\\\\u003e\\\",\\\"b\\\":[1,2.5,true,null]}\""
+  },
+  {
+   "expr": "jsonencode(\"é\\u2028\")",
+   "json": "\"\\\"é\\\\u2028\\\"\""
+  },
+  {
+   "expr": "jsonencode(1 / 3)",
+   "json": "\"0.33333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333335\""
+  },
+  {
+   "expr": "jsondecode(\"{\\\"a\\\": [1, 2.50, true, null], \\\"b\\\": {\\\"c\\\": \\\"d\\\"}}\")",
+   "json": "{\"a\":[1,2.5,true,null],\"b\":{\"c\":\"d\"}}"
+  },
+  {
+   "expr": "jsondecode(\"1e2\")",
+   "json": "100"
+  },
+  {
+   "expr": "jsondecode(\"[\")",
+   "error": "Error in function call"
+  },
+  {
+   "expr": "base64encode(\"Hello, World!\")",
+   "json": "\"SGVsbG8sIFdvcmxkIQ==\""
+  },
+  {
+   "expr": "base64encode(\"café\")",
+   "json": "\"Y2Fmw6k=\""
+  },
+  {
+   "expr": "base64decode(\"SGVsbG8=\")",
+   "json": "\"Hello\""
+  },
+  {
+   "expr": "base64decode(\"!!\")",
+   "error": "Error in function call"
+  },
+  {
+   "expr": "urlencode(\"a b&c=d/é~_.-\")",
+   "json": "\"a+b%26c%3Dd%2F%C3%A9~_.-\""
+  },
+  {
+   "expr": "csvdecode(\"a,b\\n1,2\\n3,\\\"x,y\\\"\")",
+   "json": "[{\"a\":\"1\",\"b\":\"2\"},{\"a\":\"3\",\"b\":\"x,y\"}]"
+  },
+  {
+   "expr": "csvdecode(\"a,b\\n1\")",
+   "error": "Error in function call"
+  },
+  {
+   "expr": "md5(\"hello\")",
+   "json": "\"5d41402abc4b2a76b9719d911017c592\""
+  },
+  {
+   "expr": "sha1(\"hello\")",
+   "json": "\"aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d\""
+  },
+  {
+   "expr": "sha256(\"hello\")",
+   "json": "\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\""
+  },
+  {
+   "expr": "sha512(\"hello\")",
+   "json": "\"9b71d224bd62f3785d96d46ad3ea3d73319bfbc2890caadae2dff72519673ca72323c3d99ba5c11d7c7acc6e14b8c5da0c4663475c2e5c3adef46f73bcdec043\""
+  },
+  {
+   "expr": "base64sha256(\"hello\")",
+   "json": "\"LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ=\""
+  },
+  {
+   "expr": "base64sha512(\"hello\")",
+   "json": "\"m3HSJL1i83hdltRq0+o9czGb+8KJDKra4t/3JRlnPKcjI8PZm6XBHXx6zG4UuMXaDEZjR1wuXDre9G9zvN7AQw==\""
+  },
+  {
+   "expr": "uuidv5(\"dns\", \"example.com\")",
+   "json": "\"cfbff0d1-9375-5685-968c-48ce8b15ae17\""
+  },
+  {
+   "expr": "uuidv5(\"url\", \"https://example.com/\")",
+   "json": "\"dd2c1780-811a-5296-81c5-178a0ef488bc\""
+  },
+  {
+   "expr": "uuidv5(\"6ba7b810-9dad-11d1-80b4-00c04fd430c8\", \"x\")",
+   "json": "\"05b16a01-46c6-56dd-bd6e-c6dfb4a1427a\""
+  },
+  {
+   "expr": "file(\"hello.txt\")",
+   "json": "\"Hello, World!\\n\""
+  },
+  {
+   "expr": "file(\"utf8.txt\")",
+   "json": "\"café ✓\\n\""
+  },
+  {
+   "expr": "file(\"missing.txt\")",
+   "error": "Invalid function argument"
+  },
+  {
+   "expr": "fileexists(\"hello.txt\")",
+   "json": "true"
+  },
+  {
+   "expr": "fileexists(\"nope.txt\")",
+   "json": "false"
+  },
+  {
+   "expr": "filebase64(\"hello.txt\")",
+   "json": "\"SGVsbG8sIFdvcmxkIQo=\""
+  },
+  {
+   "expr": "filemd5(\"hello.txt\")",
+   "json": "\"bea8252ff4e80f41719ea13cdf007273\""
+  },
+  {
+   "expr": "filesha1(\"hello.txt\")",
+   "json": "\"60fde9c2310b0d4cad4dab8d126b04387efba289\""
+  },
+  {
+   "expr": "filesha256(\"hello.txt\")",
+   "json": "\"c98c24b677eff44860afea6f493bbaec5bb1c4cbb209c6fc2bbb47f66ff2ad31\""
+  },
+  {
+   "expr": "filesha512(\"hello.txt\")",
+   "json": "\"921618bc6d9f8059437c5e0397b13f973ab7c7a7b81f0ca31b70bf448fd800a460b67efda0020088bc97bf7d9da97a9e2ce7b20d46e066462ec44cf60284f9a7\""
+  },
+  {
+   "expr": "filebase64sha256(\"hello.txt\")",
+   "json": "\"yYwktnfv9Ehgr+pvSTu67FuxxMuyCcb8K7tH9m/yrTE=\""
+  },
+  {
+   "expr": "filebase64sha512(\"hello.txt\")",
+   "json": "\"khYYvG2fgFlDfF4Dl7E/lzq3x6e4HwyjG3C/RI/YAKRgtn79oAIAiLyXv32dqXqeLOeyDUbgZkYuxEz2AoT5pw==\""
+  },
+  {
+   "expr": "fileset(\".\", \"*.txt\")",
+   "json": "[\"hello.txt\",\"utf8.txt\"]"
+  },
+  {
+   "expr": "fileset(\"sub\", \"*\")",
+   "json": "[\"a.txt\",\"b.json\"]"
+  },
+  {
+   "expr": "fileset(\".\", \"**/*.txt\")",
+   "json": "[\"hello.txt\",\"sub/a.txt\",\"utf8.txt\"]"
+  },
+  {
+   "expr": "basename(\"foo/bar/baz.txt\")",
+   "json": "\"baz.txt\""
+  },
+  {
+   "expr": "basename(\"foo/bar/\")",
+   "json": "\"bar\""
+  },
+  {
+   "expr": "basename(\"\")",
+   "json": "\".\""
+  },
+  {
+   "expr": "dirname(\"foo/bar/baz.txt\")",
+   "json": "\"foo/bar\""
+  },
+  {
+   "expr": "dirname(\"baz.txt\")",
+   "json": "\".\""
+  },
+  {
+   "expr": "dirname(\"/a/../b/c\")",
+   "json": "\"/b\""
+  },
+  {
+   "expr": "templatefile(\"list.tpl\", { name = \"x\", items = [\"a\", \"b\"] })",
+   "json": "\"name: x\\n- 0: A\\n- 1: B\\ncount: 2\\n\""
+  },
+  {
+   "expr": "templatefile(\"wrap.tpl\", { x = 1 })",
+   "json": "\"{\\\"a\\\":1}\""
+  },
+  {
+   "expr": "templatefile(\"missing.tpl\", {})",
+   "error": "Invalid function argument"
+  },
+  {
+   "expr": "formatdate(\"YYYY-MM-DD hh:mm:ss\", \"2024-03-05T07:08:09Z\")",
+   "json": "\"2024-03-05 07:08:09\""
+  },
+  {
+   "expr": "formatdate(\"EEEE, DD-MMM-YY hh:mm:ss ZZZ\", \"2018-01-02T23:12:01Z\")",
+   "json": "\"Tuesday, 02-Jan-18 23:12:01 UTC\""
+  },
+  {
+   "expr": "formatdate(\"EEE, DD MMM YYYY hh:mm:ss Z\", \"2018-01-02T23:12:01-08:00\")",
+   "json": "\"Tue, 02 Jan 2018 23:12:01 -08:00\""
+  },
+  {
+   "expr": "formatdate(\"h:mm AA\", \"2024-03-05T15:04:05Z\")",
+   "json": "\"15:04 PM\""
+  },
+  {
+   "expr": "formatdate(\"MMMM D, YYYY 'at' H:mm aa\", \"2024-12-25T00:30:00+01:00\")",
+   "json": "\"December 25, 2024 at 12:30 am\""
+  },
+  {
+   "expr": "formatdate(\"YYYY\", \"not a date\")",
+   "error": "Invalid function argument"
+  },
+  {
+   "expr": "timeadd(\"2024-01-01T00:00:00Z\", \"10m\")",
+   "json": "\"2024-01-01T00:10:00Z\""
+  },
+  {
+   "expr": "timeadd(\"2024-01-01T00:00:00Z\", \"-1h30m\")",
+   "json": "\"2023-12-31T22:30:00Z\""
+  },
+  {
+   "expr": "timeadd(\"2024-01-01T23:00:00+02:00\", \"2h\")",
+   "json": "\"2024-01-02T01:00:00+02:00\""
+  },
+  {
+   "expr": "timeadd(\"2024-01-01T00:00:00Z\", \"1.5h\")",
+   "json": "\"2024-01-01T01:30:00Z\""
+  },
+  {
+   "expr": "timeadd(\"2024-01-01T00:00:00Z\", \"1d\")",
+   "error": "Error in function call"
+  },
+  {
+   "expr": "timecmp(\"2024-01-01T00:00:00Z\", \"2024-01-01T01:00:00+01:00\")",
+   "json": "0"
+  },
+  {
+   "expr": "timecmp(\"2024-01-02T00:00:00Z\", \"2024-01-01T00:00:00Z\")",
+   "json": "1"
+  },
+  {
+   "expr": "cidrhost(\"10.12.112.0/20\", 16)",
+   "json": "\"10.12.112.16\""
+  },
+  {
+   "expr": "cidrhost(\"10.12.112.0/20\", 268)",
+   "json": "\"10.12.113.12\""
+  },
+  {
+   "expr": "cidrhost(\"10.12.112.0/20\", -1)",
+   "json": "\"10.12.127.255\""
+  },
+  {
+   "expr": "cidrhost(\"fd00:fd12:3456:7890:00a2::/72\", 34)",
+   "json": "\"fd00:fd12:3456:7890::22\""
+  },
+  {
+   "expr": "cidrhost(\"10.0.0.0/30\", 4)",
+   "error": "Error in function call"
+  },
+  {
+   "expr": "cidrnetmask(\"172.16.0.0/12\")",
+   "json": "\"255.240.0.0\""
+  },
+  {
+   "expr": "cidrnetmask(\"10.1.2.3/24\")",
+   "json": "\"255.255.255.0\""
+  },
+  {
+   "expr": "cidrsubnet(\"172.16.0.0/12\", 4, 2)",
+   "json": "\"172.18.0.0/16\""
+  },
+  {
+   "expr": "cidrsubnet(\"10.1.2.0/24\", 4, 15)",
+   "json": "\"10.1.2.240/28\""
+  },
+  {
+   "expr": "cidrsubnet(\"fd00:fd12:3456:7890::/56\", 16, 162)",
+   "json": "\"fd00:fd12:3456:7800:a200::/72\""
+  },
+  {
+   "expr": "cidrsubnet(\"10.1.2.3/16\", 8, 1)",
+   "json": "\"10.1.1.0/24\""
+  },
+  {
+   "expr": "cidrsubnet(\"10.0.0.0/24\", 4, 16)",
+   "error": "Error in function call"
+  },
+  {
+   "expr": "cidrsubnets(\"10.1.0.0/16\", 4, 4, 8, 4)",
+   "json": "[\"10.1.0.0/20\",\"10.1.16.0/20\",\"10.1.32.0/24\",\"10.1.48.0/20\"]"
+  },
+  {
+   "expr": "cidrsubnets(\"fd00:fd12:3456:7890::/56\", 16, 16, 16, 32)",
+   "json": "[\"fd00:fd12:3456:7800::/72\",\"fd00:fd12:3456:7800:100::/72\",\"fd00:fd12:3456:7800:200::/72\",\"fd00:fd12:3456:7800:300::/88\"]"
+  },
+  {
+   "expr": "cidrsubnets(\"10.0.0.0/30\", 1, 1, 1)",
+   "error": "Invalid function argument"
+  },
+  {
+   "expr": "[for s in [\"a\", \"b\"] : upper(s)]",
+   "json": "[\"A\",\"B\"]"
+  },
+  {
+   "expr": "{ for k, v in { a = 1, b = 2 } : v => k }",
+   "json": "{\"1\":\"a\",\"2\":\"b\"}"
+  },
+  {
+   "expr": "{ for s in [\"a\", \"bb\", \"cc\"] : length(s) => s... }",
+   "json": "{\"1\":[\"a\"],\"2\":[\"bb\",\"cc\"]}"
+  },
+  {
+   "expr": "[for i, v in [\"x\", \"y\"] : \"${i}${v}\" if i > 0]",
+   "json": "[\"1y\"]"
+  },
+  {
+   "expr": "{ for s in [\"a\", \"a\"] : s => 1 }",
+   "error": "Duplicate object key"
+  },
+  {
+   "expr": "[for k, v in { b = 1, a = 2 } : k]",
+   "json": "[\"a\",\"b\"]"
+  },
+  {
+   "expr": "[\"a\", \"b\"][1]",
+   "json": "\"b\""
+  },
+  {
+   "expr": "{ a = { b = [10, 20] } }.a.b[1]",
+   "json": "20"
+  },
+  {
+   "expr": "[{ n = 1 }, { n = 2 }][*].n",
+   "json": "[1,2]"
+  },
+  {
+   "expr": "[{ n = 1 }, { n = 2 }].*.n",
+   "json": "[1,2]"
+  },
+  {
+   "expr": "{ n = 3 }[*].n",
+   "json": "[3]"
+  },
+  {
+   "expr": "true ? 1 : \"a\"",
+   "json": "\"1\""
+  },
+  {
+   "expr": "false ? 1 : 2",
+   "json": "2"
+  },
+  {
+   "expr": "\"x-${1 + 1}-${true}\"",
+   "json": "\"x-2-true\""
+  },
+  {
+   "expr": "\"%{ for x in [1, 2] }<${x}>%{ endfor }\"",
+   "json": "\"\\u003c1\\u003e\\u003c2\\u003e\""
+  },
+  {
+   "expr": "\"%{ if true }yes%{ else }no%{ endif }\"",
+   "json": "\"yes\""
+  },
+  {
+   "expr": "try(tonumber(\"x\"), \"fallback\")",
+   "json": "\"fallback\""
+  },
+  {
+   "expr": "try({ a = 1 }.b, { a = 1 }.a)",
+   "json": "1"
+  },
+  {
+   "expr": "can(tonumber(\"x\"))",
+   "json": "false"
+  },
+  {
+   "expr": "can(tonumber(\"1\"))",
+   "json": "true"
+  },
+  {
+   "expr": "\"${null}\"",
+   "json": "null"
+  }
+ ]
+}
