@@ -340,7 +340,10 @@ class Translator:
                 if not rest or not isinstance(rest[0], A.Attr) or rest[0].name not in sym.facts:
                     attr = rest[0].name if rest and isinstance(rest[0], A.Attr) else "?"
                     raise _Todo(f"{address}.{attr}: no backend fact")
-                return _Ref(sym.facts[rest[0].name]), rest[1:]
+                fact = sym.facts[rest[0].name]
+                # a fact read from buldoz.default_provider(...) needs its import
+                self.uses.update(x.id for x in M.walk_expr(fact) if isinstance(x, M.Name) and x.id == "default_provider")
+                return _Ref(fact), rest[1:]
             return self._sym(sym, address), steps[2:]
         if root == "self":
             raise _Todo("self (provisioner and connection blocks)")

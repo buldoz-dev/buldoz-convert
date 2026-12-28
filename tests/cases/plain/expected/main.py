@@ -133,7 +133,7 @@ writers = Team(
     members=["ann", "bob"],
     fake_primary=fake,
     fake_ops=fake_ops,
-    opts=ResourceOptions(depends_on=_tf.resources_of(readers)),
+    opts=ResourceOptions(depends_on=[readers]),
 )
 
 # main.tf:152 module "labels"

@@ -49,6 +49,9 @@ resource "fake_slow" "quota" {
 
 module "badge" {
   source = "../label"
+  providers = {
+    fake = fake
+  }
   name   = "${var.team}-badge"
   value  = var.parent_id
 }
