@@ -1470,13 +1470,34 @@ class _Lowering:
                                f"{TODO_TAG}: the exact version (no .terraform.lock.hcl entry for {source})")
             bundle = self.shapes.bundles.get(kind)
             if version and bundle is not None and bundle.version != version:
+                found = self.c.registries.found.get(kind)
+                via = f" ({found.via})" if found is not None else ""
                 self.human("provider_version", f"[providers] {kind}: the lock file pins {source} {version}; the "
-                           f"plain bundle given is {bundle.version}")
+                           f"plain bundle used is {bundle.version}{via}")
         self.toml["providers"] = providers
-        registries = {}
+        # [registries]: a bundle found installed is pinned by version, as the engine resolves it for
+        # `bdz plan` (the package's bundle, else the cache); one given by --registries by its path
+        registries: dict[str, str | dict[str, str] | None] = {}
         for kind in sorted(providers):
             path = self.plain_bundles.get(kind)
-            registries[kind] = str(path) if path else None
+            found = self.c.registries.found.get(kind)
+            if path is None:
+                registries[kind] = None
+                source = self.kinds_used[kind]
+                version = self.config.lock_versions.get(source)
+                cache = f"registries/{kind}/{version}" if version else f"registries/{kind}/<version>"
+                effect = ("the engine needs it to plan (attribute shapes came from the recorded schema)"
+                          if source in self.shapes.recordings else
+                          "attribute types are unknown, so values stay as written (a string default for a "
+                          "number attribute stays a string) and synth may refuse them")
+                self.human("registry_bundle", f"[registries] {kind}: no registry bundle for {source} (not given "
+                           f"with --registries, not shipped by an installed package buldoz_{kind}, not in the "
+                           f"registry cache {cache}): {effect}; install the provider's bundle or pass "
+                           f"--registries {kind}=<bundle>")
+            elif found is not None and found.pin:
+                registries[kind] = found.pin
+            else:
+                registries[kind] = {"path": str(path)}
         self.toml["registries"] = registries
         backend = self.config.root.backend
         if backend is not None:

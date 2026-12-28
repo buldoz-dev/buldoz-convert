@@ -155,6 +155,14 @@
       "kind": "native_target",
       "message": "[modules/rules] fake_rule.port: native target fake:Rule not written yet (build step C4): tffake:fake_rule on the plain path",
       "origin": "modules/rules/main.tf:17"
+    },
+    {
+      "kind": "registry_bundle",
+      "message": "[registries] tffake: no registry bundle for buldoz/fake (not given with --registries, not shipped by an installed package buldoz_tffake, not in the registry cache registries/tffake/<version>): the engine needs it to plan (attribute shapes came from the recorded schema); install the provider's bundle or pass --registries tffake=<bundle>"
+    },
+    {
+      "kind": "registry_bundle",
+      "message": "[registries] tfrandom: no registry bundle for hashicorp/random (not given with --registries, not shipped by an installed package buldoz_tfrandom, not in the registry cache registries/tfrandom/<version>): attribute types are unknown, so values stay as written (a string default for a number attribute stays a string) and synth may refuse them; install the provider's bundle or pass --registries tfrandom=<bundle>"
     }
   ],
   "providers": [
@@ -463,7 +471,7 @@
       "other": 0,
       "registry": 1
     },
-    "needs_a_human": 13,
+    "needs_a_human": 15,
     "resources": {
       "fallback": 0,
       "folded": 0,

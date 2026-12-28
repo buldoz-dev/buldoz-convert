@@ -28,3 +28,24 @@ def fake_registry() -> Path:
 @pytest.fixture(scope="session")
 def fake_recording() -> Path:
     return engine_repo() / "docs" / "specs" / "m0" / "fake-plain" / "recording.json"
+
+
+@pytest.fixture(scope="session")
+def tffake_bundle(tmp_path_factory, fake_recording) -> Path:
+    """The fake's plain twin as a plain bundle (namespace tffake), generated
+    from its recorded schema as buldoz-aws generates tfaws."""
+    from buldoz_registry.build import build, tfplugin_layer
+
+    out = tmp_path_factory.mktemp("tffake") / "bundle"
+    build([tfplugin_layer(fake_recording, ns="tffake")], ns="tffake", version="2026.12.0", out_dir=out)
+    return out
+
+
+@pytest.fixture(autouse=True)
+def registry_cache(tmp_path_factory, monkeypatch) -> Path:
+    """An empty registry cache of its own for each test: bundle discovery
+    (``registries.locate_bundle``) never reads the machine's
+    ``~/.cache/buldoz/registries``."""
+    cache = tmp_path_factory.mktemp("xdg-cache")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(cache))
+    return cache / "buldoz" / "registries"

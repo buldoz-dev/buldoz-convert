@@ -35,17 +35,6 @@ BUNDLE_MARK = "<tffake bundle>"
 FILL = {"default_account": "000000000001"}
 
 
-@pytest.fixture(scope="session")
-def tffake_bundle(tmp_path_factory, fake_recording) -> Path:
-    """The fake's plain twin as a plain bundle (namespace tffake), generated
-    from its recorded schema as buldoz-aws generates tfaws."""
-    from buldoz_registry.build import build, tfplugin_layer
-
-    out = tmp_path_factory.mktemp("tffake") / "bundle"
-    build([tfplugin_layer(fake_recording, ns="tffake")], ns="tffake", version="2026.12.0", out_dir=out)
-    return out
-
-
 def run_case(name: str, fake_registry: Path, tffake: Path | None) -> dict[str, str]:
     inputs = [RegistryInput("fake", fake_registry)]
     if tffake is not None:
