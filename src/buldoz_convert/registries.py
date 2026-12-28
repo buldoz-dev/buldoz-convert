@@ -17,7 +17,19 @@ from buldoz_core.registry import Bundle, RegistryError, TfMap
 
 from .config import normalize_source
 
-__all__ = ["ProviderSchema", "Registries", "RegistryInput", "builtin_catalog"]
+__all__ = ["DEFAULT_DATA_SOURCES", "ProviderSchema", "Registries", "RegistryInput", "builtin_catalog"]
+
+# Data source entries the converter holds itself until the provider's tfmap
+# carries them (tf-convert § Data sources; the aws tfmap is build step C5):
+# hashicorp/aws's policy document, a pure function of its arguments written
+# by the converter's own mechanism, and the caller identity's account, the
+# backend's. A tfmap entry for the same data source wins.
+DEFAULT_DATA_SOURCES: dict[str, dict[str, dict[str, Any]]] = {
+    "hashicorp/aws": {
+        "aws_caller_identity": {"target": {"backend": {"account_id": "account"}}, "origin": "converter"},
+        "aws_iam_policy_document": {"target": {"mechanism": "policy_document"}, "origin": "converter"},
+    },
+}
 
 
 @dataclass(frozen=True)
@@ -56,6 +68,13 @@ class Registries:
             if tfmap is not None:
                 reg.tfmaps[normalize_source(tfmap.provider)] = (item.ns, tfmap)
         return reg
+
+    def data_source(self, source: str, tf_type: str) -> dict[str, Any] | None:
+        """The entry for a data source of provider ``source``: its tfmap's,
+        else the converter's default (``DEFAULT_DATA_SOURCES``)."""
+        found = self.tfmaps.get(source)
+        entry = found[1].data_sources.get(tf_type) if found else None
+        return entry if entry is not None else DEFAULT_DATA_SOURCES.get(source, {}).get(tf_type)
 
     def tfmap_hashes(self) -> dict[str, str]:
         """namespace → ``tfmap.json`` hash (the address map's ``tfmaps``)."""

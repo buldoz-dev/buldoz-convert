@@ -1,0 +1,35 @@
+{
+  "address_map_version": 1,
+  "entries": [
+    {
+      "nodes": [
+        {
+          "address": "auditor",
+          "backend": "tfaws.default",
+          "type": "tfaws:aws_iam_role"
+        }
+      ],
+      "tf": "aws_iam_role.auditor"
+    },
+    {
+      "skip": "data source",
+      "tf": "data.aws_caller_identity.audit"
+    },
+    {
+      "skip": "data source",
+      "tf": "data.aws_caller_identity.current"
+    },
+    {
+      "skip": "data source",
+      "tf": "data.aws_iam_policy_document.trust"
+    }
+  ],
+  "source": {
+    "root": "..",
+    "sources_hash": "sha256:285cafbe3f9b4e03b6f33f18905227451a1781bb1bd1be9392f4f65e9cb54e38"
+  },
+  "stack": "aws_facts",
+  "tfmaps": {
+    "fake": "sha256:b2fbcc8a0ed0fda9e81029a566f45626d9b12e451fdca68edd472e20bc6d2f5e"
+  }
+}

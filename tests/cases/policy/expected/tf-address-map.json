@@ -1,0 +1,115 @@
+{
+  "address_map_version": 1,
+  "entries": [
+    {
+      "skip": "data source",
+      "tf": "data.aws_iam_policy_document.base"
+    },
+    {
+      "skip": "data source",
+      "tf": "data.aws_iam_policy_document.later"
+    },
+    {
+      "skip": "data source",
+      "tf": "data.aws_iam_policy_document.merged"
+    },
+    {
+      "skip": "data source",
+      "tf": "data.aws_iam_policy_document.per_bucket[<k>]"
+    },
+    {
+      "skip": "data source",
+      "tf": "data.aws_iam_policy_document.readers"
+    },
+    {
+      "skip": "data source",
+      "tf": "data.fake_caller_identity.current"
+    },
+    {
+      "nodes": [
+        {
+          "address": "bucket:assets",
+          "backend": "tffake.default",
+          "type": "tffake:fake_named"
+        }
+      ],
+      "tf": "fake_named.bucket[\"assets\"]"
+    },
+    {
+      "nodes": [
+        {
+          "address": "bucket:logs",
+          "backend": "tffake.default",
+          "type": "tffake:fake_named"
+        }
+      ],
+      "tf": "fake_named.bucket[\"logs\"]"
+    },
+    {
+      "nodes": [
+        {
+          "address": "merged",
+          "backend": "tffake.default",
+          "type": "tffake:fake_named"
+        }
+      ],
+      "tf": "fake_named.merged"
+    },
+    {
+      "nodes": [
+        {
+          "address": "readers",
+          "backend": "tffake.default",
+          "type": "tffake:fake_named"
+        }
+      ],
+      "tf": "fake_named.readers"
+    },
+    {
+      "nodes": [
+        {
+          "address": "org",
+          "backend": "tffake.default",
+          "type": "tffake:fake_parent"
+        }
+      ],
+      "tf": "fake_parent.org"
+    },
+    {
+      "skip": "data source",
+      "tf": "module.admin.data.aws_iam_policy_document.trust"
+    },
+    {
+      "nodes": [
+        {
+          "address": "admin/role",
+          "backend": "tffake.default",
+          "type": "tffake:fake_named"
+        }
+      ],
+      "tf": "module.admin.fake_named.role"
+    },
+    {
+      "skip": "data source",
+      "tf": "module.reader.data.aws_iam_policy_document.trust"
+    },
+    {
+      "nodes": [
+        {
+          "address": "reader/role",
+          "backend": "tffake.default",
+          "type": "tffake:fake_named"
+        }
+      ],
+      "tf": "module.reader.fake_named.role"
+    }
+  ],
+  "source": {
+    "root": "..",
+    "sources_hash": "sha256:ef819cc146d7d5e05ceecb66588b017ee648749c6842acf4032d39a6be4ad67e"
+  },
+  "stack": "policy",
+  "tfmaps": {
+    "fake": "sha256:b2fbcc8a0ed0fda9e81029a566f45626d9b12e451fdca68edd472e20bc6d2f5e"
+  }
+}

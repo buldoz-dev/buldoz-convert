@@ -1,0 +1,106 @@
+{
+  "backends": {
+    "tffake.default": {
+      "config": {
+        "account": "000000000002",
+        "region": "eu-west-3"
+      },
+      "kind": "tffake"
+    }
+  },
+  "ir_version": "0.1",
+  "outputs": {
+    "trust": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": [\n        \"sts:TagSession\",\n        \"sts:AssumeRole\"\n      ],\n      \"Principal\": {\n        \"AWS\": \"arn:aws:iam::000000000002:root\",\n        \"Service\": [\n          \"lambda.amazonaws.com\",\n          \"ec2.amazonaws.com\"\n        ]\n      },\n      \"Condition\": {\n        \"Bool\": {\n          \"aws:MultiFactorAuthPresent\": \"true\"\n        },\n        \"StringEquals\": {\n          \"sts:ExternalId\": \"admin\"\n        },\n        \"StringLike\": {\n          \"aws:PrincipalTag/team\": [\n            \"b*\",\n            \"a*\"\n          ]\n        }\n      }\n    }\n  ]\n}"
+  },
+  "program": {
+    "buldoz": "0.1.0",
+    "entry": "main.py",
+    "python": "3.13.18",
+    "sources_hash": "sha256:5a930eb054e4f9e22911ae49db2b49f6faa48c4ce2722112c3c43adbe41f63a6"
+  },
+  "resources": [
+    {
+      "address": "admin/role",
+      "backend": "tffake.default",
+      "properties": {
+        "Name": "admin",
+        "Policy": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": [\n        \"sts:TagSession\",\n        \"sts:AssumeRole\"\n      ],\n      \"Principal\": {\n        \"AWS\": \"arn:aws:iam::000000000002:root\",\n        \"Service\": [\n          \"lambda.amazonaws.com\",\n          \"ec2.amazonaws.com\"\n        ]\n      },\n      \"Condition\": {\n        \"Bool\": {\n          \"aws:MultiFactorAuthPresent\": \"true\"\n        },\n        \"StringEquals\": {\n          \"sts:ExternalId\": \"admin\"\n        },\n        \"StringLike\": {\n          \"aws:PrincipalTag/team\": [\n            \"b*\",\n            \"a*\"\n          ]\n        }\n      }\n    }\n  ]\n}"
+      },
+      "type": "tffake:fake_named"
+    },
+    {
+      "address": "bucket:assets",
+      "backend": "tffake.default",
+      "properties": {
+        "Name": "assets",
+        "Policy": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": \"s3:GetObject\",\n      \"Resource\": \"arn:aws:s3:::assets/*\"\n    }\n  ]\n}"
+      },
+      "type": "tffake:fake_named"
+    },
+    {
+      "address": "bucket:logs",
+      "backend": "tffake.default",
+      "properties": {
+        "Name": "logs",
+        "Policy": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": \"s3:GetObject\",\n      \"Resource\": \"arn:aws:s3:::logs/*\"\n    }\n  ]\n}"
+      },
+      "type": "tffake:fake_named"
+    },
+    {
+      "address": "merged",
+      "backend": "tffake.default",
+      "properties": {
+        "Name": "merged",
+        "Policy": {
+          "$t": "interp",
+          "parts": [
+            "{\"Version\":\"2012-10-17\",\"Id\":\"merged\",\"Statement\":[{\"Sid\":\"Read\",\"Effect\":\"Allow\",\"Action\":[\"s3:ListBucket\",\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::example/${aws:username}/*\",\"arn:aws:s3:::example\"]},{\"Sid\":\"Replaced\",\"Effect\":\"Allow\",\"Action\":\"s3:PutObject\",\"Resource\":\"*\"},{\"Effect\":\"Allow\",\"NotAction\":\"iam:*\",\"NotResource\":",
+            {
+              "$t": "cel",
+              "env": {
+                "v": {
+                  "$t": "ref",
+                  "address": "org",
+                  "path": [
+                    "Id"
+                  ]
+                }
+              },
+              "src": "type(v) == string ? '\"' + string(v).split('').map(c, c in {'\\\\': '\\\\\\\\', '\"': '\\\\\"', '\\u0000': '\\\\u0000', '\\u0001': '\\\\u0001', '\\u0002': '\\\\u0002', '\\u0003': '\\\\u0003', '\\u0004': '\\\\u0004', '\\u0005': '\\\\u0005', '\\u0006': '\\\\u0006', '\\u0007': '\\\\u0007', '\\u0008': '\\\\b', '\\u0009': '\\\\t', '\\u000a': '\\\\n', '\\u000b': '\\\\u000b', '\\u000c': '\\\\f', '\\u000d': '\\\\r', '\\u000e': '\\\\u000e', '\\u000f': '\\\\u000f', '\\u0010': '\\\\u0010', '\\u0011': '\\\\u0011', '\\u0012': '\\\\u0012', '\\u0013': '\\\\u0013', '\\u0014': '\\\\u0014', '\\u0015': '\\\\u0015', '\\u0016': '\\\\u0016', '\\u0017': '\\\\u0017', '\\u0018': '\\\\u0018', '\\u0019': '\\\\u0019', '\\u001a': '\\\\u001a', '\\u001b': '\\\\u001b', '\\u001c': '\\\\u001c', '\\u001d': '\\\\u001d', '\\u001e': '\\\\u001e', '\\u001f': '\\\\u001f'} ? {'\\\\': '\\\\\\\\', '\"': '\\\\\"', '\\u0000': '\\\\u0000', '\\u0001': '\\\\u0001', '\\u0002': '\\\\u0002', '\\u0003': '\\\\u0003', '\\u0004': '\\\\u0004', '\\u0005': '\\\\u0005', '\\u0006': '\\\\u0006', '\\u0007': '\\\\u0007', '\\u0008': '\\\\b', '\\u0009': '\\\\t', '\\u000a': '\\\\n', '\\u000b': '\\\\u000b', '\\u000c': '\\\\f', '\\u000d': '\\\\r', '\\u000e': '\\\\u000e', '\\u000f': '\\\\u000f', '\\u0010': '\\\\u0010', '\\u0011': '\\\\u0011', '\\u0012': '\\\\u0012', '\\u0013': '\\\\u0013', '\\u0014': '\\\\u0014', '\\u0015': '\\\\u0015', '\\u0016': '\\\\u0016', '\\u0017': '\\\\u0017', '\\u0018': '\\\\u0018', '\\u0019': '\\\\u0019', '\\u001a': '\\\\u001a', '\\u001b': '\\\\u001b', '\\u001c': '\\\\u001c', '\\u001d': '\\\\u001d', '\\u001e': '\\\\u001e', '\\u001f': '\\\\u001f'}[c] : c).join('') + '\"' : type(v) == null_type ? 'null' : type(v) == bool || type(v) == int || type(v) == uint || type(v) == double ? string(v) : v.json_dumps_takes_only_strings_numbers_booleans_and_null"
+            },
+            ",\"NotPrincipal\":\"*\"}]}"
+          ]
+        }
+      },
+      "type": "tffake:fake_named"
+    },
+    {
+      "address": "org",
+      "backend": "tffake.default",
+      "properties": {
+        "Description": "account 000000000002",
+        "Name": "org"
+      },
+      "type": "tffake:fake_parent"
+    },
+    {
+      "address": "reader/role",
+      "backend": "tffake.default",
+      "properties": {
+        "Name": "reader",
+        "Policy": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": [\n        \"sts:TagSession\",\n        \"sts:AssumeRole\"\n      ],\n      \"Principal\": {\n        \"AWS\": \"arn:aws:iam::000000000002:root\",\n        \"Service\": [\n          \"lambda.amazonaws.com\",\n          \"ec2.amazonaws.com\"\n        ]\n      },\n      \"Condition\": {\n        \"StringEquals\": {\n          \"sts:ExternalId\": \"reader\"\n        },\n        \"StringLike\": {\n          \"aws:PrincipalTag/team\": [\n            \"b*\",\n            \"a*\"\n          ]\n        }\n      }\n    }\n  ]\n}"
+      },
+      "type": "tffake:fake_named"
+    },
+    {
+      "address": "readers",
+      "backend": "tffake.default",
+      "properties": {
+        "Name": "readers",
+        "Policy": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": \"sqs:SendMessage\",\n      \"Resource\": [\n        \"arn:aws:iam::000000000003:role/b\",\n        \"arn:aws:iam::000000000003:role/a\"\n      ],\n      \"Principal\": {\n        \"AWS\": [\n          \"arn:aws:iam::000000000003:role/a\",\n          \"arn:aws:iam::000000000003:role/b\"\n        ]\n      }\n    },\n    {\n      \"Sid\": \"BucketAssets\",\n      \"Effect\": \"Allow\",\n      \"Action\": [\n        \"s3:PutObject\",\n        \"s3:GetObject\"\n      ],\n      \"Resource\": \"arn:aws:s3:::assets/*\"\n    },\n    {\n      \"Sid\": \"BucketLogs\",\n      \"Effect\": \"Allow\",\n      \"Action\": [\n        \"s3:PutObject\",\n        \"s3:GetObject\"\n      ],\n      \"Resource\": \"arn:aws:s3:::logs/*\"\n    }\n  ]\n}"
+      },
+      "type": "tffake:fake_named"
+    }
+  ],
+  "stack": "policy"
+}

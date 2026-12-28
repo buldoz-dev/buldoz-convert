@@ -1,8 +1,8 @@
 """Helpers of a program converted from Terraform by bdz convert.
 
 Terraform's semantics where Python's differ (iteration order, set and
-number conversions, jsonencode's spelling), the address key rule, and a few
-interim bridges the front-end does not offer yet (each says so). This file
+number conversions, jsonencode's spelling), the address key rule, the rules
+of aws_iam_policy_document (the documents' JSON), and a few interim bridges the front-end does not offer yet (each says so). This file
 is yours: edit or inline it as the program evolves.
 """
 
@@ -216,6 +216,279 @@ def substr(text: str, offset: int, length: int) -> str:
 
 def title(text: str) -> str:
     return re.sub(r"\b([a-z])", lambda m: m.group(1).upper(), text)
+
+
+# ---------------------------------------------------------------- IAM policy documents
+#
+# aws_iam_policy_document's rendering rules (hashicorp/aws 5.0 and later),
+# for what bdz convert could not render as a literal: values from the
+# program, dynamic blocks, source and override documents. A set becomes its
+# unique elements sorted in reverse order, one element a string; ``&{`` is
+# the IAM policy variable ``${`` in resources, principals and conditions.
+
+_DOC_KEYS = ("Version", "Id", "Statement")
+_STATEMENT_KEYS = (
+    "Sid",
+    "Effect",
+    "Action",
+    "NotAction",
+    "Resource",
+    "NotResource",
+    "Principal",
+    "NotPrincipal",
+    "Condition",
+)
+
+
+def _utf8(text: str) -> bytes:
+    return text.encode("utf-8")
+
+
+def _policy_var(value: Any) -> Any:
+    return value.replace("&{", "${") if isinstance(value, str) else value
+
+
+def _policy_string(value: Any) -> Any:
+    """A number or bool as the string Terraform's string set holds."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return tostring(value)
+    return value
+
+
+def policy_values(values: Any, variables: bool = False) -> Any:
+    """A set argument (actions, resources, identifiers…) as the document
+    writes it: unique, one element as itself, else sorted in reverse byte
+    order (kept in order when some element is known only at apply); None
+    when empty."""
+    if values is None:
+        return None
+    if isinstance(values, (str, int, float, bool)) or not isinstance(
+        values, (list, tuple, set, dict)
+    ):
+        values = [values]  # one value (a string, or a value known only at apply)
+    out: list[Any] = []
+    seen: set[str] = set()
+    for v in values:
+        v = _policy_string(v)
+        if isinstance(v, str):
+            if v in seen:
+                continue
+            seen.add(v)
+        out.append(_policy_var(v) if variables else v)
+    if not out:
+        return None
+    if len(out) == 1:
+        return out[0]
+    if all(isinstance(v, str) for v in out):
+        out.sort(key=_utf8, reverse=True)
+    return out
+
+
+def _is_text(value: Any, text: str) -> bool:
+    """``value == text`` without comparing a value known only at apply."""
+    return isinstance(value, str) and value == text
+
+
+def _is_star(value: Any) -> bool:
+    return _is_text(value, "*") or (
+        isinstance(value, list) and len(value) == 1 and _is_text(value[0], "*")
+    )
+
+
+def policy_principals(blocks: Any) -> Any:
+    """``principals`` blocks (``{"type", "identifiers"}``) as a statement's
+    Principal: identifiers grouped by type, in block order; ``*``/``*``
+    alone is ``"*"``; None without blocks."""
+    rendered = [
+        (b["type"], policy_values(b["identifiers"], variables=True)) for b in blocks
+    ]
+    if len(rendered) == 1 and _is_star(rendered[0][0]) and _is_star(rendered[0][1]):
+        return "*"
+    out: dict[str, Any] = {}
+    for kind, ids in rendered:
+        ids = [] if ids is None else ids
+        prev = out.get(kind)
+        if isinstance(ids, list):
+            out[kind] = (
+                ids
+                if prev is None
+                else (prev if isinstance(prev, list) else [prev]) + ids
+            )
+        elif prev is None:
+            out[kind] = ids
+        else:
+            out[kind] = (prev if isinstance(prev, list) else [prev]) + [ids]
+    return {k: out[k] for k in sorted(out, key=_utf8)} or None
+
+
+def policy_conditions(blocks: Any) -> Any:
+    """``condition`` blocks (``{"test", "variable", "values"}``) as a
+    statement's Condition: values in order, grouped by test and variable,
+    one value as a string; None without blocks."""
+    grouped: dict[str, dict[str, list[Any]]] = {}
+    for b in blocks:
+        values = b["values"]
+        if isinstance(values, str) or not isinstance(values, (list, tuple)):
+            values = [values]
+        target = grouped.setdefault(b["test"], {}).setdefault(b["variable"], [])
+        target.extend(_policy_var(_policy_string(v)) for v in values)
+    out = {
+        test: {
+            var: (vals[0] if len(vals) == 1 else vals)
+            for var, vals in sorted(variables.items(), key=lambda kv: _utf8(kv[0]))
+        }
+        for test, variables in sorted(grouped.items(), key=lambda kv: _utf8(kv[0]))
+    }
+    return out or None
+
+
+def _reparsed(document: Any) -> dict[str, Any]:
+    """A source or override document as the data source reads it back: JSON
+    text parsed, principals and condition values in its spelling."""
+    doc = json.loads(document) if isinstance(document, str) else dict(document)
+    statements = doc.get("Statement") or []
+    out_statements = []
+    for s in statements:
+        s = {k: v for k, v in s.items() if k in _STATEMENT_KEYS}
+        for key in ("Principal", "NotPrincipal"):
+            p = s.get(key)
+            if isinstance(p, str):  # any string reads as "*"
+                s[key] = "*"
+            elif isinstance(p, dict):  # a list stays a list, sorted in reverse order
+                p = {
+                    k: (
+                        sorted(v, key=_utf8, reverse=True)
+                        if isinstance(v, list) and all(isinstance(x, str) for x in v)
+                        else v
+                    )
+                    for k, v in p.items()
+                }
+                star = len(p) == 1 and _is_star(p.get("*"))
+                s[key] = "*" if star else {k: p[k] for k in sorted(p, key=_utf8)}
+        c = s.get("Condition")
+        if isinstance(c, dict):
+            blocks = [
+                {"test": test, "variable": var, "values": vals}
+                for test, variables in c.items()
+                for var, vals in variables.items()
+            ]
+            s["Condition"] = policy_conditions(blocks)
+        out_statements.append(s)
+    out = {k: v for k, v in doc.items() if k in _DOC_KEYS}
+    if out_statements:
+        out["Statement"] = out_statements
+    return out
+
+
+def _merged(into: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
+    out = dict(into)
+    if new.get("Id"):
+        out["Id"] = new["Id"]
+    if (new.get("Version") or "") > (out.get("Version") or ""):
+        out["Version"] = new["Version"]
+    statements = list(out.get("Statement") or [])
+    for s in new.get("Statement") or []:
+        sid = s.get("Sid") if isinstance(s.get("Sid"), str) else ""
+        same = [
+            i for i, t in enumerate(statements) if sid and _is_text(t.get("Sid"), sid)
+        ]
+        if same:
+            statements[same[0]] = s
+        else:
+            statements.append(s)
+    if statements:
+        out["Statement"] = statements
+    return out
+
+
+def policy_merge(sources: Any, document: Any, overrides: Any) -> dict[str, Any]:
+    """``source_policy_documents``, the document's own statements, then
+    ``override_policy_documents``: a statement with the Sid of an earlier
+    one replaces it, others are appended; the highest Version wins."""
+    merged: dict[str, Any] = {}
+    for d in sources:
+        merged = _merged(merged, _reparsed(d))
+    merged = _merged(merged, document)
+    for d in overrides:
+        merged = _merged(merged, _reparsed(d))
+    return merged
+
+
+def _policy_shape(doc: dict[str, Any], empty_sid: bool) -> dict[str, Any]:
+    def empty(v: Any) -> bool:
+        return v is None or (isinstance(v, (str, list, dict)) and not v)
+
+    def ordered(d: dict[str, Any], keys: tuple[str, ...]) -> list[str]:
+        return [k for k in keys if k in d] + [k for k in d if k not in keys]
+
+    out: dict[str, Any] = {}
+    for key in ordered(doc, _DOC_KEYS):
+        value = doc[key]
+        if key == "Statement" and isinstance(value, list):
+            statements = []
+            for s in value:
+                shaped: dict[str, Any] = {}
+                if empty_sid and s.get("Sid") is None:
+                    shaped["Sid"] = ""
+                for k in ordered(s, _STATEMENT_KEYS):
+                    v = s[k]
+                    if isinstance(v, dict):  # Principal, Condition: maps in key order
+                        v = {
+                            n: (
+                                {m: v[n][m] for m in sorted(v[n], key=_utf8)}
+                                if isinstance(v[n], dict)
+                                else v[n]
+                            )
+                            for n in sorted(v, key=_utf8)
+                        }
+                    if not empty(v) or (k == "Sid" and empty_sid and _is_text(v, "")):
+                        shaped[k] = v
+                statements.append(shaped)
+            value = statements
+        if not empty(value):
+            out[key] = value
+    return out
+
+
+def _plain_json(value: Any) -> bool:
+    if isinstance(value, dict):
+        return all(_plain_json(v) for v in value.values())
+    if isinstance(value, list):
+        return all(_plain_json(v) for v in value)
+    return value is None or isinstance(value, (str, int, float, bool))
+
+
+def policy_json(
+    document: dict[str, Any], minified: bool = False, empty_sid: bool = False
+) -> Any:
+    """A policy document as aws_iam_policy_document's ``json`` (indented by
+    two spaces) or ``minified_json``: keys in the data source's order, empty
+    fields left out (``empty_sid``: ``"Sid": ""`` kept, as hashicorp/aws
+    before 5.0 wrote it). A document holding values known only at apply is
+    spelled at apply (``Output.json_dumps``), without Go's escapes of
+    ``<``, ``>`` and ``&``."""
+    shaped = _policy_shape(document, empty_sid)
+    options: dict[str, Any] = (
+        {"separators": (",", ":")}
+        if minified
+        else {"indent": 2, "separators": (",", ": ")}
+    )
+    if not _plain_json(shaped):
+        from buldoz import Output
+
+        return Output.json_dumps(shaped, sort_keys=False, ensure_ascii=False, **options)
+    text = json.dumps(shaped, ensure_ascii=False, **options)
+    for ch, esc in (
+        ("<", "\\u003c"),
+        (">", "\\u003e"),
+        ("&", "\\u0026"),
+        ("\u2028", "\\u2028"),
+        ("\u2029", "\\u2029"),
+    ):
+        text = text.replace(ch, esc)
+    return text
 
 
 # ---------------------------------------------------------------- interim bridges
