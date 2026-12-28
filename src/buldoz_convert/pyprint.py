@@ -284,15 +284,25 @@ class _Printer:
             sub = self.lines(item[1], ind + 1, col + len(key) + 2, tail)
             sub[0] = f"{key}: {sub[0]}"
         elif isinstance(item, M.Spread) and prefix == "" and not isinstance(item.value, M.Spread):
-            star = "*"
-            sub = self.lines(item.value, ind + 1, col + 1, tail)
-            if self.prec(item.value) < _PREC["postfix"]:
-                sub = [f"({self.flat(item.value)})"]
-            sub[0] = star + sub[0]
+            return self.spread_lines("*", item.value, ind, tail)
         else:
             sub = self.lines(item, ind + 1, col, tail)
         sub[0] = pad + prefix + sub[0]
         return sub
+
+    def spread_lines(self, star: str, value: M.Expr, ind: int, tail: int) -> list[str]:
+        """``*x`` or ``**x`` as an item of a broken bracket: an operand that
+        needs parentheses is split inside them when too long."""
+        pad = INDENT * (ind + 1)
+        if self.prec(value) >= _PREC["postfix"]:
+            sub = self.lines(value, ind + 1, len(pad) + len(star), tail)
+            return [pad + star + sub[0], *sub[1:]]
+        flat = f"{star}({self.flat(value)})"
+        if len(pad) + len(flat) + tail <= WIDTH:
+            return [pad + flat]
+        inner_pad = INDENT * (ind + 2)
+        sub = self.lines(value, ind + 2, len(inner_pad), 0)
+        return [pad + star + "(", inner_pad + sub[0], *sub[1:], pad + ")"]
 
     def bracketed(self, open_: str, close: str, items: list, ind: int) -> list[str]:
         pad = INDENT * (ind + 1)
@@ -305,12 +315,16 @@ class _Printer:
             else:
                 texts.append(prefix + self.flat(item))
         one = ", ".join(texts)
-        if len(pad) + len(one) <= WIDTH:
+        # a call's arguments may stay on one line inside its brackets; a list or
+        # dict of several items is one item per line (ruff format)
+        if len(pad) + len(one) <= WIDTH and (open_.endswith("(") or len(items) == 1):
             return [open_, pad + one, INDENT * ind + close]
         out = [open_]
         for prefix, item in items:
             if isinstance(item, M.Spread) and open_ == "{":
-                out.append(pad + prefix + "**" + self.sub(item.value, _PREC["postfix"]) + ",")
+                sub = self.spread_lines(prefix + "**", item.value, ind, 1)
+                sub[-1] += ","
+                out.extend(sub)
                 continue
             sub = self.item_lines(prefix, item, ind, 1)
             sub[-1] += ","

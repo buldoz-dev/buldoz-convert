@@ -1,0 +1,17 @@
+# Converted from Terraform by bdz convert (source: tests/cases/policy). Credentials live here, never in the program (10).
+
+[project]
+name = "policy"
+runtime = "python"
+entry = "main.py"
+stack = "policy"
+
+[config]
+"tffake:account" = "000000000002"
+"tffake:region" = "eu-west-3"
+
+[registries]
+tffake = { path = "<tffake bundle>" }
+
+[providers]
+tffake = { source = "registry.opentofu.org/buldoz/fake" }  # TODO(bdz convert): the exact version (no .terraform.lock.hcl entry for buldoz/fake)

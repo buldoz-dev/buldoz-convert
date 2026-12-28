@@ -160,3 +160,122 @@ def test_blocks_files(fake_registry, tmp_path):
 
 def test_deterministic(fake_registry, tffake_bundle, plain):
     assert run_case("plain", fake_registry, tffake_bundle) == plain
+
+
+# ---------------------------------------------------------------- policy documents (C9, ahead of the rest)
+
+
+@pytest.fixture(scope="module")
+def policy(fake_registry, tffake_bundle):
+    return run_case("policy", fake_registry, tffake_bundle)
+
+
+@pytest.fixture(scope="module")
+def policy_ir(policy, tffake_bundle, tmp_path_factory):
+    from buldoz.testing import synth
+
+    out = materialize(policy, tmp_path_factory.mktemp("policy") / "program", tffake_bundle)
+    config = tomllib.loads(policy["buldoz.toml"]).get("config", {})
+    return normalized_ir(synth(out / "main.py", config=config, registries={"tffake": tffake_bundle},
+                               stack="policy", project="policy"))
+
+
+def test_policy_files(policy):
+    check_files("policy", policy)
+
+
+def test_policy_synthesizes(policy_ir):
+    path = CASES / "policy" / "expected.ir.json"
+    if UPDATE:
+        path.write_text(json.dumps(policy_ir, indent=2, sort_keys=True) + "\n")
+    assert policy_ir == json.loads(path.read_text())
+
+
+def test_policy_ruff(policy, tffake_bundle, tmp_path):
+    out = materialize(policy, tmp_path / "program", tffake_bundle)
+    for args in (["check", "--isolated", "."], ["format", "--isolated", "--check", "."]):
+        res = subprocess.run([sys.executable, "-m", "ruff", *args], cwd=out, capture_output=True, text=True)
+        assert res.returncode == 0, res.stdout + res.stderr
+
+
+def _property(ir: dict, address: str, name: str):
+    return next(r for r in ir["resources"] if r["address"] == address)["properties"][name]
+
+
+def test_policy_json_spelling(policy_ir):
+    """The text Terraform's data source writes (json: two-space indent; sets
+    reverse-sorted; a source document merged, a statement of the same Sid
+    replaced by the override)."""
+    assert _property(policy_ir, "readers", "Policy") == json.dumps({
+        "Version": "2012-10-17",
+        "Statement": [
+            {"Effect": "Allow", "Action": "sqs:SendMessage",
+             "Resource": ["arn:aws:iam::000000000003:role/b", "arn:aws:iam::000000000003:role/a"],
+             # one principals block per element: their identifiers in for_each order (Terraform: its set's)
+             "Principal": {"AWS": ["arn:aws:iam::000000000003:role/a", "arn:aws:iam::000000000003:role/b"]}},
+            {"Sid": "BucketAssets", "Effect": "Allow", "Action": ["s3:PutObject", "s3:GetObject"],
+             "Resource": "arn:aws:s3:::assets/*"},
+            {"Sid": "BucketLogs", "Effect": "Allow", "Action": ["s3:PutObject", "s3:GetObject"],
+             "Resource": "arn:aws:s3:::logs/*"},
+        ],
+    }, indent=2)
+    assert _property(policy_ir, "bucket:logs", "Policy") == json.dumps({
+        "Version": "2012-10-17",
+        "Statement": [{"Effect": "Allow", "Action": "s3:GetObject", "Resource": "arn:aws:s3:::logs/*"}]}, indent=2)
+
+
+def test_policy_merge_and_values_at_apply(policy_ir):
+    """minified_json of a merged document holding a resource attribute: an
+    interpolation whose text parts are Terraform's spelling."""
+    value = _property(policy_ir, "merged", "Policy")
+    assert value["$t"] == "interp"
+    text = "".join(p if isinstance(p, str) else '"<id>"' for p in value["parts"])
+    assert json.loads(text) == {
+        "Version": "2012-10-17", "Id": "merged",
+        "Statement": [
+            {"Sid": "Read", "Effect": "Allow", "Action": ["s3:ListBucket", "s3:GetObject"],
+             "Resource": ["arn:aws:s3:::example/${aws:username}/*", "arn:aws:s3:::example"]},
+            {"Sid": "Replaced", "Effect": "Allow", "Action": "s3:PutObject", "Resource": "*"},
+            {"Effect": "Allow", "NotAction": "iam:*", "NotResource": "<id>", "NotPrincipal": "*"},
+        ],
+    }
+    assert "\n" not in text and ", " not in text
+
+
+def test_policy_module_toggle(policy_ir):
+    """A dynamic condition under a variable: present for one call, absent for the other."""
+    admin = json.loads(_property(policy_ir, "admin/role", "Policy"))
+    reader = json.loads(_property(policy_ir, "reader/role", "Policy"))
+    assert admin["Statement"][0]["Condition"] == {
+        "Bool": {"aws:MultiFactorAuthPresent": "true"},
+        "StringEquals": {"sts:ExternalId": "admin"},
+        "StringLike": {"aws:PrincipalTag/team": ["b*", "a*"]},
+    }
+    assert "Bool" not in reader["Statement"][0]["Condition"]
+    assert admin["Statement"][0]["Principal"] == {
+        "AWS": "arn:aws:iam::000000000002:root", "Service": ["lambda.amazonaws.com", "ec2.amazonaws.com"]}
+    assert admin["Statement"][0]["Action"] == ["sts:TagSession", "sts:AssumeRole"]
+
+
+def test_policy_not_converted(policy):
+    """A document known only at apply stays a TODO, listed for a human."""
+    assert "TODO(bdz convert): data.aws_iam_policy_document.later: source_policy_documents" in policy["main.py"]
+    assert "data.aws_iam_policy_document.later: policy document not converted" in policy["CONVERSION.md"]
+
+
+def test_aws_facts_files(fake_registry, tmp_path):
+    """hashicorp/aws's caller identity and policy document on the converter's
+    defaults (no aws tfmap), a lock before 5.0 (``"Sid": ""``): printed only."""
+    files = run_case("aws_facts", fake_registry, None)
+    check_files("aws_facts", files)
+    out = tmp_path / "program"
+    for rel, text in files.items():
+        (out / rel).parent.mkdir(parents=True, exist_ok=True)
+        (out / rel).write_text(text)
+    for args in (["check", "--isolated", "."], ["format", "--isolated", "--check", "."]):
+        res = subprocess.run([sys.executable, "-m", "ruff", *args], cwd=out, capture_output=True, text=True)
+        assert res.returncode == 0, res.stdout + res.stderr
+    main = files["main.py"]
+    assert '"AWS": f"arn:aws:iam::{audit_account}:root"' in main
+    assert "_tf.policy_json(trust, empty_sid=True)" in main
+    assert "data.aws_caller_identity.current.arn: no backend fact" in files["CONVERSION.md"]

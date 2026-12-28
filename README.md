@@ -6,7 +6,8 @@ Paired with `bdz import terraform`, converted code plus imported state gives a
 zero-diff migration.
 
 Status: build steps C3 (the Python program on plain targets) and C6 (local
-modules as components). Design and build order: the engine repository's
+modules as components), and from C9 policy documents and the caller
+identity's account. Design and build order: the engine repository's
 [`docs/plan/tf-convert.md`](https://github.com/buldoz-dev/buldoz/blob/main/docs/plan/tf-convert.md).
 
 Provider-specific data (the Terraform → native attribute map, `tfmap.json`)
@@ -39,7 +40,8 @@ refused unless it holds an earlier conversion):
   aliases → provider parameters), or, without resources, a function
   returning a dataclass (C6).
 - `_tf.py`: the helpers the code calls (Terraform's iteration order, set and
-  number conversions, the address key rule, a few interim bridges).
+  number conversions, the address key rule, IAM policy documents, a few
+  interim bridges).
 - `buldoz.toml`: `[config]` from tfvars and provider settings, `[env.*]`
   from `--env`, `[providers]` with the lock file's versions, `[registries]`,
   `[credentials.*]` from `assume_role`/`profile`, a `[store]` suggestion.
@@ -47,11 +49,33 @@ refused unless it holds an earlier conversion):
   `bdz import terraform` (engine `tf-address-map.schema.json`).
 - `CONVERSION.md`: the report's "needs a human" checklist.
 
+Data sources the converter writes today:
+
+- **backend facts** (`aws_caller_identity.account_id`, a tfmap's `backend`
+  entries): the backend's account (or region), read where used: the
+  provider's `account` setting, a config key the importer fills when
+  Terraform does not state it. `arn` and `user_id` are not facts: `TODO`s;
+- **`aws_iam_policy_document`**: the document itself, a dict in IAM's JSON
+  shape rendered by the data source's own rules (sets unique and sorted in
+  reverse, one element a string, principals and conditions grouped, `&{…}`
+  policy variables, an empty `Sid` kept before hashicorp/aws 5.0 per the
+  lock file). What only the program knows (a set of program values, a
+  dynamic block over a collection, source and override documents) is
+  finished at synth by the same rules (`_tf.policy_values`,
+  `policy_principals`, `policy_conditions`, `policy_merge`); `.json` and
+  `.minified_json` are `_tf.policy_json(doc)`, Terraform's spelling. A
+  document that cannot be written whole (an argument known only at apply)
+  stays a `TODO`, and so does every argument referencing it.
+
+Until the aws bundle's tfmap carries these two data sources (build step
+C5), the converter holds their entries itself (`DEFAULT_DATA_SOURCES`); a
+tfmap entry wins.
+
 What a later build step converts is a `TODO(bdz convert)` comment in the
 code, a `_tf.todo("<the Terraform expression>")` value (None: the property is
-left out), and an item of the report: native targets (C4), data sources
-other than backend facts (lookups, `terraform_remote_state`, policy
-documents: C9), registry and git modules (C8).
+left out), and an item of the report: native targets (C4), other data
+sources (lookups, `Type.get`, `terraform_remote_state`: C9), registry and
+git modules (C8).
 
 The shapes of plain types (which names are blocks, how they nest, their
 Python names) come from the plain bundle given for the kind (`--registries
@@ -67,6 +91,7 @@ list of objects.
 - `evaluate.py`, `functions.py`, `values.py`, `num.py`: the partial evaluator
   and the Terraform function subset;
 - `registries.py`, `classify.py`: the ladders, through each bundle's `tfmap.json`;
+- `policy.py`: `aws_iam_policy_document` as the document (its rules in `templates/_tf.py`);
 - `lower.py`, `exprs.py`, `model.py`: the lowering into the language-neutral
   program model (declarations, modules, providers, the address map) and the
   expressions with their function ladder;

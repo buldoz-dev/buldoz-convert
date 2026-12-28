@@ -503,7 +503,7 @@ class Classifier:
                                      _origin(r.rng), address))
             return out
         found = self.registries.tfmaps.get(source)
-        entry = found[1].data_sources.get(r.type) if found else None
+        entry = self.registries.data_source(source, r.type)
         if entry is None:
             reason = f"no registry bundle maps {source}" if found is None else "no tfmap entry"
             out.update(rung="lookup", target={"type": f"{self.kinds.get(local, f'tf{local}')}:{r.type}"},

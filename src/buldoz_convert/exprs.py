@@ -29,10 +29,11 @@ from .hcl import ast as A
 from .registries import builtin_catalog
 from .values import TfSet, Unknown, find_unknown
 
-__all__ = ["Ctx", "IterRef", "Sym", "Translator", "value_to_model"]
+__all__ = ["POLICY", "Ctx", "IterRef", "Sym", "Translator", "value_to_model"]
 
 # Symbol kinds: how a reference's next attribute step is spelled.
 RESOURCE, COMPONENT, VALUE, TODO, FACTS = "resource", "component", "value", "todo", "facts"
+POLICY = "policy"  # an aws_iam_policy_document: the document; .json and .minified_json spell it
 
 
 @dataclass
@@ -40,12 +41,13 @@ class Sym:
     """What a Terraform name stands for in the program."""
 
     expr: M.Expr
-    kind: str = VALUE  # resource | component | value | todo | facts
+    kind: str = VALUE  # resource | component | value | todo | facts | policy
     mode: str = "single"  # single | count | for_each | toggle
     todo: str | None = None  # why it is a TODO
     facts: dict[str, M.Expr] = field(default_factory=dict)  # backend facts: attribute → expression
     attr_name: Callable[[str], str] | None = None  # resource attribute → Python name
     outputs: dict[str, str] = field(default_factory=dict)  # component output → attribute name
+    json_kwargs: list[tuple[str, M.Expr]] = field(default_factory=list)  # policy: _tf.policy_json's options
 
 
 @dataclass
@@ -275,6 +277,14 @@ class Translator:
         if ref.kind == RESOURCE:
             py = sym.attr_name(name) if sym is not None and sym.attr_name else name
             return _Ref(M.Attr(ref.expr, py))
+        if ref.kind == POLICY:
+            if name not in ("json", "minified_json"):
+                raise _Todo(f"attribute {name!r} of a policy document (json and minified_json are converted)")
+            self.uses.add("_tf")
+            kwargs = list(sym.json_kwargs) if sym is not None else []
+            if name == "minified_json":
+                kwargs.insert(0, ("minified", M.Lit(True)))
+            return _Ref(M.Call(M.Attr(M.Name("_tf"), "policy_json"), [ref.expr], kwargs))
         if ref.kind == COMPONENT:
             out = sym.outputs.get(name) if sym is not None else None
             if sym is not None and sym.outputs and out is None:

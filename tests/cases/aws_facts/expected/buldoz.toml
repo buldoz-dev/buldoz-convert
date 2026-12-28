@@ -1,0 +1,17 @@
+# Converted from Terraform by bdz convert (source: tests/cases/aws_facts). Credentials live here, never in the program (10).
+
+[project]
+name = "aws_facts"
+runtime = "python"
+entry = "main.py"
+stack = "aws_facts"
+
+[config]
+audit_account = ""  # TODO(bdz convert): the account of provider aws.audit (Terraform does not state it); bdz import terraform fills it from the ARNs in state
+default_account = ""  # TODO(bdz convert): the account of provider aws (Terraform does not state it); bdz import terraform fills it from the ARNs in state
+
+[registries]
+# tfaws = { path = "…" }  # TODO(bdz convert): the tfaws bundle (the plain bundle generated from the provider's schema)
+
+[providers]
+tfaws = { source = "registry.opentofu.org/hashicorp/aws", version = "4.67.0" }

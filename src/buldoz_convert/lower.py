@@ -5,8 +5,8 @@ Build step C3 writes every resource on its plain ``tf<name>:`` type (the
 identity mapping: Terraform's type and attribute names); C6 turns local
 modules into components. What C3 and C6 cannot write yet is a ``TODO`` in
 the code and an item of the report's "needs a human" list: native targets
-(C4), data sources other than backend facts (C9: lookups,
-``terraform_remote_state``, policy documents), registry and git modules
+(C4), data sources other than backend facts and policy documents (C9:
+lookups, ``terraform_remote_state``, ``Type.get``), registry and git modules
 (C8).
 
 Layout of the program (tf-convert § Output layout):
@@ -33,10 +33,11 @@ from . import model as M
 from .classify import BUILT_MECHANISMS, Classifier, _Human, _is_toggle, dynamic_iterator
 from .config import Config, Module, ModuleCall, ProviderConfig, Resource
 from .evaluate import ERROR, KNOWN, UNKNOWN, Scope, _Trace, for_each_items
-from .exprs import COMPONENT, FACTS, RESOURCE, TODO, Ctx, IterRef, Sym, Translator, value_to_model
+from .exprs import COMPONENT, FACTS, POLICY, RESOURCE, TODO, Ctx, IterRef, Sym, Translator, value_to_model
 from .hcl import ast as A
 from .naming import Scope as Names
 from .naming import address_name, camel, export_name, identifier, key_valid, slug_keys
+from .policy import NotConverted, PolicyWriter, legacy_sid
 from .shapes import Shapes, TypeShape
 from .values import EvalError, TfSet, Unknown, find_unknown
 
@@ -259,7 +260,7 @@ class _Lowering:
         self._providers(m, scope, names, syms, tr, body, f)
         for r in m.resources.values():  # backend facts read the providers
             if r.mode == "data":
-                syms[r.address] = self._data_sym(r, m)
+                syms[r.address] = self._data_sym(r, m, scope, names, prev=syms.get(r.address))
         decls = self._declarations(m, scope, names, syms, tr, f, component=False, root=True)
         body.extend(decls)
         exports: list[M.Stmt] = []
@@ -620,7 +621,10 @@ class _Lowering:
         # a component's resources and module calls are attributes (self.x): their own namespace, after the outputs
         attrs = Names(set(self.modules[id(m)].outputs.values()) | _COMPONENT_ATTRS) if component else names
         for r in m.resources.values():
-            syms[r.address] = self._resource_sym(r, m, scope, attrs, component, collide)
+            if r.mode == "data":  # values (policy documents): the function's own names
+                syms[r.address] = self._data_sym(r, m, scope, names)
+            else:
+                syms[r.address] = self._resource_sym(r, m, scope, attrs, component, collide)
         for call in m.module_calls.values():
             syms[f"module.{call.name}"] = self._call_sym(call, m, attrs, component)
         for local in m.locals.values():
@@ -642,8 +646,6 @@ class _Lowering:
 
     def _resource_sym(self, r: Resource, m: Module, scope: Scope, names: Names, component: bool,
                       collide: set[str]) -> Sym:
-        if r.mode == "data":
-            return self._data_sym(r, m)
         ident = names.add(r.name if r.name not in collide else f"{r.name}_{_stem(r.type)}", "resource")
         expr: M.Expr = M.Attr(M.Name("self"), ident) if component else M.Name(ident)
         local = r.provider.name if r.provider else r.implied_provider
@@ -1067,8 +1069,7 @@ class _Lowering:
         local = r.provider.name if r.provider else r.implied_provider
         if r.type == "terraform_remote_state" and local == "terraform":
             return "remote_state", {}
-        found = self.c.registries.tfmaps.get(m.provider_source(local))
-        entry = found[1].data_sources.get(r.type) if found else None
+        entry = self.c.registries.data_source(m.provider_source(local), r.type)
         if entry is None:
             return "lookup", {}
         t = entry["target"]
@@ -1080,9 +1081,18 @@ class _Lowering:
             return "mechanism", t
         return "lookup", t
 
-    def _data_sym(self, r: Resource, m: Module) -> Sym:
+    def _data_sym(self, r: Resource, m: Module, scope: Scope, names: Names, prev: Sym | None = None) -> Sym:
         rung, target = self._data_target(r, m)
         mode = _mode(r.count, r.for_each)
+        if rung == "mechanism" and target.get("mechanism") == "policy_document":
+            if prev is not None and prev.kind == POLICY:
+                return prev
+            if self._instances_status(r.count, r.for_each, scope) == UNKNOWN:
+                return Sym(M.Lit(None), TODO, mode, todo=f"{r.address}: count/for_each known only at apply")
+            local = r.provider.name if r.provider else r.implied_provider
+            legacy = legacy_sid(self.config.lock_versions.get(m.provider_source(local)))
+            return Sym(M.Name(names.add(r.name, "policy")), POLICY, mode,
+                       json_kwargs=[("empty_sid", M.Lit(True))] if legacy else [])
         if rung == "backend":
             facts: dict[str, M.Expr] = {}
             account, region = self._provider_facts(r, m)
@@ -1135,6 +1145,17 @@ class _Lowering:
             facts = ", ".join(sorted(sym.facts))
             return [M.Comment([f"{head}: the backend's facts ({facts or 'none referenced'}), read where used"])]
         address = _mod(m) + r.address
+        if sym.kind == POLICY:
+            writer = PolicyWriter(tr, legacy=bool(sym.json_kwargs))
+            try:
+                doc = writer.document(r.config, self._instance_ctx(r, scope))
+            except NotConverted as exc:  # the whole document: references to it stay TODOs
+                sym.kind, sym.todo = TODO, f"{r.address}: {exc.reason}"
+                self.human("todo_data_source", f"{address}: policy document not converted: {exc.reason}", r.rng,
+                           address)
+                return [M.Comment([head, f"{TODO_TAG}: {sym.todo}"] + _commented(self.source_text(m, r.rng)))]
+            comments = [head] + self._carried_comments(m, r.rng)
+            return [self._instances_stmt(sym.expr, doc, r.count, r.for_each, scope, tr, comments)]
         if self._data_target(r, m)[0] in ("get", "mechanism"):  # lookups and remote state: listed by classify
             self.human("todo_data_source", f"{address}: {(sym.todo or '').split(': ', 1)[-1]}", r.rng, address)
         return [M.Comment([head, f"{TODO_TAG}: {sym.todo}"] + _commented(self.source_text(m, r.rng)))]
