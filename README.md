@@ -18,9 +18,21 @@ Licence: Apache-2.0.
 ## Usage
 
 ```sh
-bdz convert ./infra --registries tfaws=<plain bundle> [--registries aws=<bundle with a tfmap>] \
+bdz convert ./infra [--registries tfaws=<plain bundle>] [--registries aws=<bundle with a tfmap>] \
     [--schema hashicorp/aws=<recording>] [--env prod=prod.tfvars] [--out ./infra/buldoz] [--dry-run] [--json]
 ```
+
+The registry bundles of the configuration's providers are found the way
+the engine finds a `[registries] <ns> = "<version>"` pin for `bdz plan`:
+the `bundle/` the installed package `buldoz_<ns>` ships (`buldoz_tfaws`,
+from buldoz-tfaws, for `hashicorp/aws`'s plain kind `tfaws`) when its
+version is the one `.terraform.lock.hcl` pins, else the registry cache
+(`~/.cache/buldoz/registries/<ns>/<version>`), else the shipped bundle of
+another version (reported). Native candidates (the provider's name, `aws`)
+are kept only when their bundle's tfmap maps the provider. `--registries`
+overrides what is found. A found bundle is pinned by version in the
+program's `[registries]`, a given one by path; a provider without a
+bundle is a "needs a human" item (`registry_bundle`).
 
 `bdz convert` is the engine CLI's subcommand when this package is installed
 next to it (entry point group `buldoz.commands`); `bdz-convert` is the same
@@ -77,7 +89,7 @@ sources (lookups, `Type.get`, `terraform_remote_state`: C9), registry and
 git modules (C8).
 
 The shapes of plain types (which names are blocks, how they nest, their
-Python names) come from the plain bundle given for the kind (`--registries
+Python names) come from the plain bundle of the kind (found installed, or `--registries
 tfaws=…`), else from a recorded schema (`--schema`), else every block is a
 list of objects.
 

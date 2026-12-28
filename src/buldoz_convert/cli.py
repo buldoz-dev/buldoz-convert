@@ -57,7 +57,8 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
     p.add_argument("--stack", help="the stack name of the program")
     p.add_argument("--project", help="the project name of the program")
     p.add_argument("--registries", action="append", default=[], metavar="NS=PATH",
-                   help="a registry bundle: target types and their Terraform map (repeatable)")
+                   help="a registry bundle: target types and their Terraform map (repeatable); overrides the "
+                   "bundle found installed (package buldoz_<ns>, else the registry cache)")
     p.add_argument("--kind", action="append", default=[], metavar="PROVIDER=KEY",
                    help="the [providers] key of a plain provider (default tf<name>; repeatable)")
     p.add_argument("--schema", action="append", default=[], metavar="PROVIDER=RECORDING",
@@ -107,8 +108,8 @@ def _run(args: argparse.Namespace, as_json: bool) -> int:
         raise _UsageError("--lang typescript comes with build step C7")
     envs = dict(_pair(e, "--env") for e in args.env)
     kinds = dict(_pair(k, "--kind") for k in args.kind)
-    registries = Registries.open([RegistryInput(ns, Path(path)) for ns, path in
-                                  (_pair(r, "--registries") for r in args.registries)])
+    given = [RegistryInput(ns, Path(path)) for ns, path in (_pair(r, "--registries") for r in args.registries)]
+    registries = Registries.open(given)
     if registries.errors:
         return _error("; ".join(registries.errors), as_json)
     schemas: dict[str, ProviderSchema] = {}
@@ -123,11 +124,14 @@ def _run(args: argparse.Namespace, as_json: bool) -> int:
     except ConfigError as exc:
         return _error("the configuration cannot be loaded:\n  " + "\n  ".join(d.text() for d in exc.diagnostics),
                       as_json)
+    # the bundles not given: found as the engine finds them for `bdz plan` (registries.locate_bundle)
+    registries.discover(*_wanted(config, kinds))
+    if registries.errors:
+        return _error("; ".join(registries.errors), as_json)
     root = Path(args.dir).resolve()
     out = Path(args.out).resolve() if args.out else root / "buldoz"
     native = {ns for ns, _ in registries.tfmaps.values()}
-    plain = {ns: Path(path).resolve() for ns, path in (_pair(r, "--registries") for r in args.registries)
-             if ns in registries.bundles and ns not in native}
+    plain = {ns: found.path.resolve() for ns, found in registries.found.items() if ns not in native}
     conversion = convert(config, registries, schemas, kinds, root_label=args.dir,
                          stack=args.stack or _name(root.name), project=args.project or _name(root.name),
                          map_root=Path(os.path.relpath(root, out)).as_posix(), plain_paths=plain)
@@ -148,6 +152,23 @@ def _run(args: argparse.Namespace, as_json: bool) -> int:
     else:
         sys.stdout.write(render_text(report))
     return code
+
+
+def _wanted(config: Any, kinds: dict[str, str]) -> tuple[dict[str, str | None], dict[str, str]]:
+    """The bundles a configuration needs: its plain kinds (``tf<local name>``
+    or ``--kind``) → the provider version its lock file pins, and the native
+    candidates (the provider's name: ``aws`` for ``hashicorp/aws``) → the
+    provider source."""
+    plain: dict[str, str | None] = {}
+    native: dict[str, str] = {}
+    for m in config.modules():
+        locals_ = {r.provider.name if r.provider else r.implied_provider for r in m.resources.values()}
+        locals_ |= {p.name for p in m.provider_configs} | set(m.required_providers)
+        for local in sorted(locals_ - {"terraform"}):
+            source = m.provider_source(local)
+            plain.setdefault(kinds.get(local, f"tf{local}"), config.lock_versions.get(source))
+            native.setdefault(source.rsplit("/", 1)[-1], source)
+    return plain, native
 
 
 def command(argv: list[str], prog: str = "bdz convert") -> int:

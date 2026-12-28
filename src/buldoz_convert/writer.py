@@ -93,12 +93,14 @@ def render_toml(toml: dict[str, Any], root_label: str) -> str:
         for k, note in sorted(comments.items()):
             if k not in config:
                 lines.append(f"# {note}")
-    registries: dict[str, str | None] = toml.get("registries", {})
+    registries: dict[str, str | dict[str, str] | None] = toml.get("registries", {})
     if registries:
         lines += ["", "[registries]"]
-        for k, path in registries.items():
-            if path:
-                lines.append(f"{_key(k)} = {{ path = {_value(path)} }}")
+        for k, pin in registries.items():
+            if isinstance(pin, dict):
+                lines.append(f"{_key(k)} = {{ path = {_value(pin['path'])} }}")
+            elif pin:  # a version: the installed package's bundle, or the registry cache (13)
+                lines.append(f"{_key(k)} = {_value(pin)}")
             else:
                 lines.append(f"# {_key(k)} = {{ path = \"…\" }}  # {TODO_TAG}: the {k} bundle (the plain bundle "
                              "generated from the provider's schema)")
