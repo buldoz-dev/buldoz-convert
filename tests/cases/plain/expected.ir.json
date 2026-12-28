@@ -1,0 +1,334 @@
+{
+  "backends": {
+    "tffake.default": {
+      "config": {
+        "account": "000000000001",
+        "region": "eu-west-3"
+      },
+      "kind": "tffake"
+    },
+    "tffake.ops": {
+      "config": {
+        "account": "000000000002",
+        "region": "eu-west-3"
+      },
+      "kind": "tffake"
+    }
+  },
+  "ir_version": "0.1",
+  "outputs": {
+    "label_values": {
+      "blue": {
+        "$t": "ref",
+        "address": "labels:blue/this",
+        "path": [
+          "Value"
+        ]
+      },
+      "red": {
+        "$t": "ref",
+        "address": "labels:red/this",
+        "path": [
+          "Value"
+        ]
+      }
+    },
+    "org_id": {
+      "$t": "ref",
+      "address": "org",
+      "path": [
+        "Id"
+      ]
+    },
+    "readers_group": {
+      "$t": "ref",
+      "address": "readers/group",
+      "path": [
+        "Id"
+      ]
+    }
+  },
+  "program": {
+    "buldoz": "0.1.0",
+    "entry": "main.py",
+    "python": "3.13.18",
+    "sources_hash": "sha256:8e7ee520bd29914bdc6b1d85a7a75ed85601cd4f8b5ec5942d0001a20ef7438b"
+  },
+  "resources": [
+    {
+      "address": "image",
+      "backend": "tffake.default",
+      "properties": {},
+      "type": "tffake:fake_opaque"
+    },
+    {
+      "address": "labels:blue/this",
+      "backend": "tffake.default",
+      "properties": {
+        "Name": "blue",
+        "Value": "#0000ff"
+      },
+      "type": "tffake:fake_single"
+    },
+    {
+      "address": "labels:red/this",
+      "backend": "tffake.default",
+      "properties": {
+        "Name": "red",
+        "Value": "#ff0000"
+      },
+      "type": "tffake:fake_single"
+    },
+    {
+      "address": "lead:ann",
+      "backend": "tffake.default",
+      "properties": {
+        "GroupId": {
+          "$t": "ref",
+          "address": "writers/group",
+          "path": [
+            "Id"
+          ]
+        },
+        "MemberName": "ann"
+      },
+      "type": "tffake:fake_member"
+    },
+    {
+      "address": "org",
+      "backend": "tffake.ops",
+      "lifecycle": {
+        "protect": true
+      },
+      "properties": {
+        "Description": "account 000000000001",
+        "Name": "shop-prod-app-org"
+      },
+      "type": "tffake:fake_parent"
+    },
+    {
+      "address": "policy:arn-aws-iam--aws-policy-ReadOnly",
+      "backend": "tffake.default",
+      "properties": {
+        "Name": "arn:aws:iam::aws:policy/ReadOnly",
+        "Policy": "{\"Statement\":[],\"Version\":\"2012-10-17\"}"
+      },
+      "type": "tffake:fake_named"
+    },
+    {
+      "address": "policy:plain-key",
+      "backend": "tffake.default",
+      "properties": {
+        "Name": "plain-key",
+        "Policy": "{\"Statement\":[],\"Version\":\"2012-10-17\"}"
+      },
+      "type": "tffake:fake_named"
+    },
+    {
+      "address": "readers/badge/this",
+      "backend": "tffake.default",
+      "properties": {
+        "Name": "readers-badge",
+        "Value": {
+          "$t": "ref",
+          "address": "org",
+          "path": [
+            "Id"
+          ]
+        }
+      },
+      "type": "tffake:fake_single"
+    },
+    {
+      "address": "readers/group",
+      "backend": "tffake.default",
+      "properties": {
+        "Description": "managed from 000000000002",
+        "Name": "team-readers"
+      },
+      "type": "tffake:fake_parent"
+    },
+    {
+      "address": "readers/quota",
+      "backend": "tffake.default",
+      "properties": {
+        "Capacity": 2,
+        "Name": "readers-quota"
+      },
+      "type": "tffake:fake_slow"
+    },
+    {
+      "address": "replica:0",
+      "backend": "tffake.default",
+      "lifecycle": {
+        "ignore_changes": [
+          [
+            "Labels"
+          ]
+        ]
+      },
+      "properties": {
+        "Name": "shop-prod-app-replica-0"
+      },
+      "type": "tffake:fake_tagged"
+    },
+    {
+      "address": "replica:1",
+      "backend": "tffake.default",
+      "lifecycle": {
+        "ignore_changes": [
+          [
+            "Labels"
+          ]
+        ]
+      },
+      "properties": {
+        "Name": "shop-prod-app-replica-1"
+      },
+      "type": "tffake:fake_tagged"
+    },
+    {
+      "address": "sized:large",
+      "backend": "tffake.default",
+      "properties": {
+        "Mode": {
+          "$t": "cel",
+          "env": {
+            "name": {
+              "$t": "ref",
+              "address": "org",
+              "path": [
+                "Name"
+              ]
+            }
+          },
+          "src": "name == \"x\" ? \"fast\" : \"slow\""
+        },
+        "Name": "shop-prod-app-large",
+        "Size": 3
+      },
+      "type": "tffake:fake_tagged"
+    },
+    {
+      "address": "sized:small",
+      "backend": "tffake.default",
+      "properties": {
+        "Mode": {
+          "$t": "cel",
+          "env": {
+            "name": {
+              "$t": "ref",
+              "address": "org",
+              "path": [
+                "Name"
+              ]
+            }
+          },
+          "src": "name == \"x\" ? \"fast\" : \"slow\""
+        },
+        "Name": "shop-prod-app-small",
+        "Size": 1
+      },
+      "type": "tffake:fake_tagged"
+    },
+    {
+      "address": "writers/badge/this",
+      "backend": "tffake.default",
+      "lifecycle": {
+        "depends_on": [
+          "readers/badge/this",
+          "readers/group",
+          "readers/quota"
+        ]
+      },
+      "properties": {
+        "Name": "writers-badge",
+        "Value": {
+          "$t": "ref",
+          "address": "org",
+          "path": [
+            "Id"
+          ]
+        }
+      },
+      "type": "tffake:fake_single"
+    },
+    {
+      "address": "writers/group",
+      "backend": "tffake.default",
+      "lifecycle": {
+        "depends_on": [
+          "readers/badge/this",
+          "readers/group",
+          "readers/quota"
+        ]
+      },
+      "properties": {
+        "Description": "managed from 000000000002",
+        "Name": "team-writers"
+      },
+      "type": "tffake:fake_parent"
+    },
+    {
+      "address": "writers/member:0",
+      "backend": "tffake.ops",
+      "lifecycle": {
+        "depends_on": [
+          "readers/badge/this",
+          "readers/group",
+          "readers/quota"
+        ]
+      },
+      "properties": {
+        "GroupId": {
+          "$t": "ref",
+          "address": "writers/group",
+          "path": [
+            "Id"
+          ]
+        },
+        "MemberName": "ann"
+      },
+      "type": "tffake:fake_member"
+    },
+    {
+      "address": "writers/member:1",
+      "backend": "tffake.ops",
+      "lifecycle": {
+        "depends_on": [
+          "readers/badge/this",
+          "readers/group",
+          "readers/quota"
+        ]
+      },
+      "properties": {
+        "GroupId": {
+          "$t": "ref",
+          "address": "writers/group",
+          "path": [
+            "Id"
+          ]
+        },
+        "MemberName": "bob"
+      },
+      "type": "tffake:fake_member"
+    },
+    {
+      "address": "writers/quota",
+      "backend": "tffake.default",
+      "lifecycle": {
+        "depends_on": [
+          "readers/badge/this",
+          "readers/group",
+          "readers/quota"
+        ]
+      },
+      "properties": {
+        "Capacity": 2,
+        "Name": "writers-quota"
+      },
+      "type": "tffake:fake_slow"
+    }
+  ],
+  "stack": "plain"
+}

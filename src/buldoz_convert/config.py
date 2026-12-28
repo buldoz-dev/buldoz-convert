@@ -17,6 +17,7 @@ skipped with a warning.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -162,11 +163,16 @@ class Module:
     removed: list[A.Block] = field(default_factory=list)
     checks: list[A.Block] = field(default_factory=list)
     children: dict[str, Module] = field(default_factory=dict)  # local module calls → the loaded module
+    parent_sources: dict[str, str] = field(default_factory=dict)  # the calling module's sources (first call)
 
     def provider_source(self, local_name: str) -> str:
-        """The provider a local name stands for (``hashicorp/<name>`` by default)."""
+        """The provider a local name stands for: the module's
+        ``required_providers``, else its caller's (a module that names no source
+        uses the provider passed down to it), else ``hashicorp/<name>``."""
         req = self.required_providers.get(local_name)
-        return req.source if req else f"hashicorp/{local_name}"
+        if req:
+            return req.source
+        return self.parent_sources.get(local_name, f"hashicorp/{local_name}")
 
 
 @dataclass(eq=False)
@@ -177,6 +183,7 @@ class Config:
     envs: dict[str, dict[str, A.Attribute]]  # --env name=file
     diagnostics: list[Diagnostic]
     sources_hash: str  # every file read, hashed (the address map's source.sources_hash)
+    lock_versions: dict[str, str] = field(default_factory=dict)  # provider source → exact version (lock file)
 
     def modules(self) -> list[Module]:
         """The root, then each local module once, in call order."""
@@ -228,19 +235,25 @@ class _Loader:
         self.errors: list[Diagnostic] = []
         self.loaded: dict[Path, Module] = {}
         self.loading: list[Path] = []
-        self.hash = hashlib.sha256()
+        self.digests: dict[str, str] = {}  # path relative to the root → sha256 of its bytes
 
     def rel(self, path: Path) -> str:
-        try:
-            r = path.resolve().relative_to(self.root)
-        except ValueError:
-            return path.resolve().as_posix()
-        return r.as_posix() or "."
+        """A path relative to the root module (``../modules/x`` for a module
+        outside it: never an absolute path, which would leak into the output)."""
+        r = Path(os.path.relpath(os.path.abspath(path), self.root)).as_posix()  # a symlinked file keeps its name
+        return r or "."
+
+    def sources_hash(self) -> str:
+        """tf-address-map.schema.json: sha256 of the JCS of {path: sha256 of the
+        file's bytes} for every file read."""
+        from buldoz_core.jcs import canonicalize
+
+        return "sha256:" + hashlib.sha256(canonicalize(dict(sorted(self.digests.items())))).hexdigest()
 
     def parse(self, path: Path) -> A.File | None:
         name = self.rel(path)
         data = path.read_bytes()
-        self.hash.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
+        self.digests[name] = hashlib.sha256(data).hexdigest()
         try:
             return parse_file(path, name)
         except HclSyntaxError as exc:
@@ -282,7 +295,13 @@ class _Loader:
         self.loaded[path] = module
         for call in module.module_calls.values():
             if call.kind == "local" and not self.errors:
-                module.children[call.name] = self.module(path / call.source)
+                child = self.module(path / call.source)
+                module.children[call.name] = child
+                sources = {**module.parent_sources, **{k: r.source for k, r in module.required_providers.items()}}
+                for local, source in sources.items():
+                    child.parent_sources.setdefault(local, source)
+                    for grandchild in child.children.values():  # already loaded through another call
+                        grandchild.parent_sources.setdefault(local, source)
         self.loading.pop()
         return module
 
@@ -537,9 +556,26 @@ def load(root: str | Path, envs: dict[str, str | Path] | None = None) -> Config:
             loader.errors.append(Diagnostic("error", f"--env {name}={file}: no such file"))
             continue
         env_values[name] = _read_tfvars(loader, path)
+    lock_versions = _read_lock(loader, root / ".terraform.lock.hcl")
     if loader.errors:
         raise ConfigError(loader.errors)
     for name, attr in tfvars.items():
         if name not in module.variables:
             loader.diagnostics.append(Diagnostic("warning", f"value for undeclared variable {name!r}", attr.rng))
-    return Config(module, tfvars, files, env_values, loader.diagnostics, "sha256:" + loader.hash.hexdigest())
+    return Config(module, tfvars, files, env_values, loader.diagnostics, loader.sources_hash(), lock_versions)
+
+
+def _read_lock(loader: _Loader, path: Path) -> dict[str, str]:
+    """``.terraform.lock.hcl``: each provider's exact version, by source
+    (``hashicorp/aws``)."""
+    if not path.is_file():
+        return {}
+    parsed = loader.parse(path)
+    if parsed is None:
+        return {}
+    out: dict[str, str] = {}
+    for b in parsed.body.blocks_of("provider"):
+        version = _static_string(b.body.attributes.get("version"))
+        if b.labels and version:
+            out[normalize_source(b.labels[0])] = version
+    return out

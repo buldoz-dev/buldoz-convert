@@ -1,6 +1,7 @@
 """The conversion report (tf-convert § The report): one JSON document,
-rendered as text on the terminal (and, from C3, as CONVERSION.md's
-checklist). ``bdz convert --dry-run`` prints it and writes nothing.
+rendered as text on the terminal and as CONVERSION.md's checklist.
+``bdz convert --dry-run`` runs the whole conversion, prints it and writes
+nothing.
 
 Deterministic: the same input gives the same document (resources in module
 then source order, keys sorted when serialized).
@@ -109,8 +110,13 @@ def _target(r: dict[str, Any]) -> str:
 def render_text(report: dict[str, Any]) -> str:
     s = report["summary"]
     src = report["source"]
-    lines = [f"bdz convert --dry-run: {src['root']} ({src['files']} file(s), {src['modules']} module(s)); "
-             "nothing written", ""]
+    program = report.get("program") or {}
+    if program.get("written"):
+        head = (f"bdz convert: {src['root']} ({src['files']} file(s), {src['modules']} module(s)) → "
+                f"{program['out']} ({len(program['files'])} file(s) written)")
+    else:
+        head = f"bdz convert --dry-run: {src['root']} ({src['files']} file(s), {src['modules']} module(s)); nothing written"
+    lines = [head, ""]
     lines.append(f"Resources:     {_counts(s['resources'])}")
     lines.append(f"Data sources:  {_counts(s['data_sources'])}")
     lines.append(f"Modules:       {_counts(s['modules'])}")

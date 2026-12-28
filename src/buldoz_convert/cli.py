@@ -6,8 +6,10 @@ when ``bdz convert`` runs, so ``bdz --help`` stays within its budget (13).
 ``command(argv, prog)`` takes the arguments after ``convert`` and returns
 the exit status; ``bdz-convert`` is the same command on its own.
 
-Build step C2 serves ``--dry-run`` (the report, nothing written); writing a
-program is C3.
+Without ``--dry-run`` the program is written (build steps C3 and C6: plain
+targets, local modules as components) into ``--out`` (default
+``<dir>/buldoz``); ``--dry-run`` runs the same conversion and only prints
+the report.
 
 Exit status: 0 when the program could be written (even with TODOs), 1 on an
 error (an unparsable file, a module that cannot load, a bad option), 3 with
@@ -45,7 +47,7 @@ def _pair(text: str, option: str) -> tuple[str, str]:
 
 def build_parser(prog: str) -> argparse.ArgumentParser:
     p = _Parser(prog=prog, description="Convert a Terraform configuration into a Buldoz program you own "
-                "(one-shot). Build step C2: --dry-run only (the report).")
+                "(one-shot): resources on their plain tf<name>: types (native targets come with build step C4).")
     p.add_argument("dir", help="the root module (a directory of .tf files)")
     p.add_argument("--lang", choices=("python", "typescript"), default="python")
     p.add_argument("--out", metavar="DIR", help="where the program goes (default <dir>/buldoz)")
@@ -84,14 +86,25 @@ def _error(message: str, as_json: bool) -> int:
     return EXIT_ERROR
 
 
-def _run(args: argparse.Namespace, as_json: bool) -> int:
-    from .classify import Classifier
-    from .config import ConfigError, load, normalize_source
-    from .registries import ProviderSchema, Registries, RegistryInput
-    from .report import build_report, render_text, to_json
+def _name(text: str) -> str:
+    """A stack or project name from a directory name (01: ``[A-Za-z0-9][A-Za-z0-9_.-]*``)."""
+    import re
 
-    if not args.dry_run:
-        raise _UsageError("writing a program comes with build step C3; use --dry-run for the report")
+    name = re.sub(r"[^A-Za-z0-9_.-]", "-", text).lstrip("_.-")[:128]
+    return name or "converted"
+
+
+def _run(args: argparse.Namespace, as_json: bool) -> int:
+    import os
+
+    from .config import ConfigError, load, normalize_source
+    from .pipeline import convert
+    from .registries import ProviderSchema, Registries, RegistryInput
+    from .report import render_text, to_json
+    from .writer import OutputNotEmpty, write
+
+    if args.lang != "python":
+        raise _UsageError("--lang typescript comes with build step C7")
     envs = dict(_pair(e, "--env") for e in args.env)
     kinds = dict(_pair(k, "--kind") for k in args.kind)
     registries = Registries.open([RegistryInput(ns, Path(path)) for ns, path in
@@ -110,9 +123,22 @@ def _run(args: argparse.Namespace, as_json: bool) -> int:
     except ConfigError as exc:
         return _error("the configuration cannot be loaded:\n  " + "\n  ".join(d.text() for d in exc.diagnostics),
                       as_json)
-    classifier = Classifier(config, registries, schemas, kinds)
-    classifier.run()
-    report = build_report(classifier, args.dir)
+    root = Path(args.dir).resolve()
+    out = Path(args.out).resolve() if args.out else root / "buldoz"
+    native = {ns for ns, _ in registries.tfmaps.values()}
+    plain = {ns: Path(path).resolve() for ns, path in (_pair(r, "--registries") for r in args.registries)
+             if ns in registries.bundles and ns not in native}
+    conversion = convert(config, registries, schemas, kinds, root_label=args.dir,
+                         stack=args.stack or _name(root.name), project=args.project or _name(root.name),
+                         map_root=Path(os.path.relpath(root, out)).as_posix(), plain_paths=plain)
+    report, files = conversion.report, conversion.files
+    report["program"] = {"out": str(args.out or os.path.join(args.dir, "buldoz")), "written": not args.dry_run,
+                         "files": sorted(files)}
+    if not args.dry_run:
+        try:
+            write(out, files)
+        except (OutputNotEmpty, OSError) as exc:
+            return _error(str(exc), as_json)
     if args.report:
         Path(args.report).write_text(to_json(report))
     code = EXIT_TODO if args.fail_on_todo and report["needs_a_human"] else EXIT_OK
