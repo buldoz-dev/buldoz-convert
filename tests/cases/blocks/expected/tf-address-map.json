@@ -1,0 +1,51 @@
+{
+  "address_map_version": 1,
+  "entries": [
+    {
+      "nodes": [
+        {
+          "address": "copy:a",
+          "backend": "tfdemo.default",
+          "type": "tfdemo:demo_thing"
+        }
+      ],
+      "tf": "demo_thing.copy[\"a\"]"
+    },
+    {
+      "nodes": [
+        {
+          "address": "copy:b",
+          "backend": "tfdemo.default",
+          "type": "tfdemo:demo_thing"
+        }
+      ],
+      "tf": "demo_thing.copy[\"b\"]"
+    },
+    {
+      "skip": "removed block",
+      "tf": "demo_thing.gone"
+    },
+    {
+      "moved_to": "demo_thing.web",
+      "tf": "demo_thing.old"
+    },
+    {
+      "nodes": [
+        {
+          "address": "web",
+          "backend": "tfdemo.default",
+          "type": "tfdemo:demo_thing"
+        }
+      ],
+      "tf": "demo_thing.web"
+    }
+  ],
+  "source": {
+    "root": "..",
+    "sources_hash": "sha256:81f553621592532d51b5292a1f14c06a53c7bea0592d56ebbd488fe335511634"
+  },
+  "stack": "blocks",
+  "tfmaps": {
+    "fake": "sha256:b2fbcc8a0ed0fda9e81029a566f45626d9b12e451fdca68edd472e20bc6d2f5e"
+  }
+}

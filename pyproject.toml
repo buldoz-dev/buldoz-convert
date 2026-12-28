@@ -30,9 +30,11 @@ buldoz-provider = { path = "../buldoz-python/packages/buldoz-provider", editable
 buldoz-engine = { path = "../buldoz/packages/buldoz-engine", editable = true }
 buldoz-store = { path = "../buldoz/packages/buldoz-store", editable = true }
 buldoz-registry = { path = "../buldoz/packages/buldoz-registry", editable = true }
+buldoz = { path = "../buldoz-python/packages/buldoz-frontend", editable = true }
 
 [dependency-groups]
 dev = [
+    "buldoz",            # the Python SDK: the tests synthesize the generated programs (buldoz.testing)
     "pytest>=8.3",
     "ruff==0.17.8",
 ]
@@ -47,6 +49,8 @@ packages = ["src/buldoz_convert"]
 [tool.ruff]
 line-length = 110
 target-version = "py313"
+# Generated programs (golden files): checked by tests/test_program.py with ruff's defaults, as a user would.
+extend-exclude = ["tests/cases/*/expected"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "UP", "B"]

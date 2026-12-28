@@ -1,0 +1,223 @@
+{
+  "address_map_version": 1,
+  "entries": [
+    {
+      "skip": "data source",
+      "tf": "data.fake_caller_identity.current"
+    },
+    {
+      "skip": "data source",
+      "tf": "data.fake_lookup.image"
+    },
+    {
+      "skip": "data source",
+      "tf": "data.terraform_remote_state.network"
+    },
+    {
+      "nodes": [
+        {
+          "address": "lead:ann",
+          "backend": "tffake.default",
+          "type": "tffake:fake_member"
+        }
+      ],
+      "tf": "fake_member.lead[\"ann\"]"
+    },
+    {
+      "nodes": [
+        {
+          "address": "policy:arn-aws-iam--aws-policy-ReadOnly",
+          "backend": "tffake.default",
+          "type": "tffake:fake_named"
+        }
+      ],
+      "tf": "fake_named.policy[\"arn:aws:iam::aws:policy/ReadOnly\"]"
+    },
+    {
+      "nodes": [
+        {
+          "address": "policy:plain-key",
+          "backend": "tffake.default",
+          "type": "tffake:fake_named"
+        }
+      ],
+      "tf": "fake_named.policy[\"plain-key\"]"
+    },
+    {
+      "nodes": [
+        {
+          "address": "image",
+          "backend": "tffake.default",
+          "type": "tffake:fake_opaque"
+        }
+      ],
+      "tf": "fake_opaque.image"
+    },
+    {
+      "nodes": [
+        {
+          "address": "org",
+          "backend": "tffake.ops",
+          "type": "tffake:fake_parent"
+        }
+      ],
+      "tf": "fake_parent.org"
+    },
+    {
+      "nodes": [
+        {
+          "address": "replica:0",
+          "backend": "tffake.default",
+          "type": "tffake:fake_tagged"
+        }
+      ],
+      "tf": "fake_tagged.replica[0]"
+    },
+    {
+      "nodes": [
+        {
+          "address": "replica:1",
+          "backend": "tffake.default",
+          "type": "tffake:fake_tagged"
+        }
+      ],
+      "tf": "fake_tagged.replica[1]"
+    },
+    {
+      "nodes": [
+        {
+          "address": "sized:large",
+          "backend": "tffake.default",
+          "type": "tffake:fake_tagged"
+        }
+      ],
+      "tf": "fake_tagged.sized[\"large\"]"
+    },
+    {
+      "nodes": [
+        {
+          "address": "sized:small",
+          "backend": "tffake.default",
+          "type": "tffake:fake_tagged"
+        }
+      ],
+      "tf": "fake_tagged.sized[\"small\"]"
+    },
+    {
+      "nodes": [
+        {
+          "address": "labels:blue/this",
+          "backend": "tffake.default",
+          "type": "tffake:fake_single"
+        }
+      ],
+      "tf": "module.labels[\"blue\"].fake_single.this"
+    },
+    {
+      "nodes": [
+        {
+          "address": "labels:red/this",
+          "backend": "tffake.default",
+          "type": "tffake:fake_single"
+        }
+      ],
+      "tf": "module.labels[\"red\"].fake_single.this"
+    },
+    {
+      "skip": "data source",
+      "tf": "module.readers.data.fake_caller_identity.ops"
+    },
+    {
+      "nodes": [
+        {
+          "address": "readers/group",
+          "backend": "tffake.default",
+          "type": "tffake:fake_parent"
+        }
+      ],
+      "tf": "module.readers.fake_parent.group"
+    },
+    {
+      "nodes": [
+        {
+          "address": "readers/quota",
+          "backend": "tffake.default",
+          "type": "tffake:fake_slow"
+        }
+      ],
+      "tf": "module.readers.fake_slow.quota"
+    },
+    {
+      "nodes": [
+        {
+          "address": "readers/badge/this",
+          "backend": "tffake.default",
+          "type": "tffake:fake_single"
+        }
+      ],
+      "tf": "module.readers.module.badge.fake_single.this"
+    },
+    {
+      "skip": "data source",
+      "tf": "module.writers.data.fake_caller_identity.ops"
+    },
+    {
+      "nodes": [
+        {
+          "address": "writers/member:0",
+          "backend": "tffake.ops",
+          "type": "tffake:fake_member"
+        }
+      ],
+      "tf": "module.writers.fake_member.member[0]"
+    },
+    {
+      "nodes": [
+        {
+          "address": "writers/member:1",
+          "backend": "tffake.ops",
+          "type": "tffake:fake_member"
+        }
+      ],
+      "tf": "module.writers.fake_member.member[1]"
+    },
+    {
+      "nodes": [
+        {
+          "address": "writers/group",
+          "backend": "tffake.default",
+          "type": "tffake:fake_parent"
+        }
+      ],
+      "tf": "module.writers.fake_parent.group"
+    },
+    {
+      "nodes": [
+        {
+          "address": "writers/quota",
+          "backend": "tffake.default",
+          "type": "tffake:fake_slow"
+        }
+      ],
+      "tf": "module.writers.fake_slow.quota"
+    },
+    {
+      "nodes": [
+        {
+          "address": "writers/badge/this",
+          "backend": "tffake.default",
+          "type": "tffake:fake_single"
+        }
+      ],
+      "tf": "module.writers.module.badge.fake_single.this"
+    }
+  ],
+  "source": {
+    "root": "..",
+    "sources_hash": "sha256:7bea78e091cb2ef5a9999969a88c267c35698a070500e39d2587098955545e89"
+  },
+  "stack": "plain",
+  "tfmaps": {
+    "fake": "sha256:b2fbcc8a0ed0fda9e81029a566f45626d9b12e451fdca68edd472e20bc6d2f5e"
+  }
+}

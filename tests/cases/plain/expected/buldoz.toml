@@ -1,0 +1,28 @@
+# Converted from Terraform by bdz convert (source: tests/cases/plain). Credentials live here, never in the program (10).
+
+[project]
+name = "plain"
+runtime = "python"
+entry = "main.py"
+stack = "plain"
+
+[config]
+default_account = ""  # TODO(bdz convert): the account of provider fake (Terraform does not state it); bdz import terraform fills it from the ARNs in state
+stage = "prod"
+
+[registries]
+tffake = { path = "<tffake bundle>" }
+
+[providers]
+tffake = { source = "registry.opentofu.org/buldoz/fake" }  # TODO(bdz convert): the exact version (no .terraform.lock.hcl entry for buldoz/fake)
+
+[credentials."tffake.default".default]
+# TODO(bdz convert): role_arn = "arn:aws:iam::${fake_parent.org.Id}:role/Admin" (computed in Terraform: write the value)
+source = "assume_role"
+role_arn = ""
+session_name = "bdz-test"
+
+# The Terraform state is in backend "s3" (bdz import terraform reads it there).
+# A store next to it, for instance:
+# [store]
+# url = "s3://example-state/buldoz/plain?region=eu-west-3"

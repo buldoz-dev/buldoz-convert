@@ -1,0 +1,28 @@
+{
+ "GetProviderSchema": {
+  "resource_schemas": {
+   "demo_thing": {
+    "block": {
+     "attributes": [
+      {"name": "arn", "type": "string", "computed": true},
+      {"name": "id", "type": "string", "computed": true},
+      {"name": "name", "type": "string", "required": true},
+      {"name": "size", "type": "number", "optional": true},
+      {"name": "tags", "type": ["map", "string"], "optional": true}
+     ],
+     "block_types": [
+      {"type_name": "rule", "nesting": 2, "block": {"attributes": [
+       {"name": "cidr", "type": "string", "optional": true},
+       {"name": "port", "type": "number", "required": true}]}},
+      {"type_name": "settings", "nesting": 1, "block": {"attributes": [
+       {"name": "enabled", "type": "bool", "optional": true}]}}
+     ]
+    }
+   }
+  }
+ },
+ "licence": "Apache-2.0 (a test fixture: a made-up provider)",
+ "provider": "example/demo",
+ "recording": 1,
+ "version": "1.0.0"
+}
