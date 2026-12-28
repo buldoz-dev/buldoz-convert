@@ -40,8 +40,7 @@ refused unless it holds an earlier conversion):
   aliases → provider parameters), or, without resources, a function
   returning a dataclass (C6).
 - `_tf.py`: the helpers the code calls (Terraform's iteration order, set and
-  number conversions, the address key rule, IAM policy documents, a few
-  interim bridges).
+  number conversions, the address key rule, IAM policy documents).
 - `buldoz.toml`: `[config]` from tfvars and provider settings, `[env.*]`
   from `--env`, `[providers]` with the lock file's versions, `[registries]`,
   `[credentials.*]` from `assume_role`/`profile`, a `[store]` suggestion.

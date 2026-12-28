@@ -1012,23 +1012,16 @@ class _Lowering:
                 if not text.startswith("data."):
                     comments.append(f"{TODO_TAG}: depends_on {text}: not in the program")
                 continue
-            if sym.kind == COMPONENT:
-                tr.uses.add("_tf")
-                out.append(M.Spread(M.Call(M.Attr(M.Name("_tf"), "resources_of"), [sym.expr])))
-            elif sym.mode == "count":
+            if sym.mode == "count":
                 out.append(M.Spread(sym.expr))
             elif sym.mode == "for_each":
                 out.append(M.Spread(M.Call(M.Attr(sym.expr, "values"))))
             elif sym.mode == "toggle":
                 out.append(M.Spread(M.Intr("list_of", [sym.expr])))
-            elif sym.kind == RESOURCE:
+            elif sym.kind in (RESOURCE, COMPONENT):  # a component stands for its resources (12 § B5)
                 out.append(sym.expr)
         if not out:
             return None
-        if len(out) == 1 and isinstance(out[0], M.Spread):
-            inner = out[0].value
-            if isinstance(inner, M.Call) and isinstance(inner.func, M.Attr) and inner.func.name == "resources_of":
-                return inner
         return M.ListE(out)
 
     def _provider_expr(self, ref: str, m: Module, component: bool) -> M.Expr | None:
@@ -1135,8 +1128,7 @@ class _Lowering:
             return of(M.Name(info_m.aliases[ref]))
         if "." in ref:
             return None, None
-        return of(M.Call(M.Attr(M.Name("_tf"), "provider"),
-                         [M.Lit(None) if info_m.conventions else M.Name("self"), M.Lit(kind)]))
+        return of(_inherited_provider(not info_m.conventions, kind))
 
     def _data(self, r: Resource, m: Module, scope: Scope, syms: dict[str, Sym], tr: Translator) -> list[M.Stmt]:
         sym = syms[r.address]
@@ -1214,10 +1206,10 @@ class _Lowering:
                 comments.append(f"{TODO_TAG}: providers {key} = {target}: no such provider configuration")
                 continue
             if prov is _DEFAULT:
-                tr.uses.add("_tf")
+                if not component:
+                    tr.uses.add("default_provider")
                 kind = self.kinds.get(target.split(".")[0], f"tf{target.split('.')[0]}")  # type: ignore[union-attr]
-                prov = M.Call(M.Attr(M.Name("_tf"), "provider"), [M.Name("self") if component else M.Lit(None),
-                                                                  M.Lit(kind)])
+                prov = _inherited_provider(component, kind)
             if key in info.aliases:
                 kwargs.append((info.aliases[key], prov))
             elif "." not in key:
@@ -1309,14 +1301,9 @@ class _Lowering:
             params.append(M.Param("key", M.Lit(None), "str | None"))
         params.append(M.Param("opts", M.Lit(None), "ResourceOptions | None"))
         component_type = f"modules:{info.name}"
-        if info.keyed:
-            tr.uses.add("_tf")
-            init: M.Stmt = M.ExprStmt(M.Call(M.Attr(M.Name("_tf"), "declare"),
-                                             [M.Name("self"), M.Lit(component_type), M.Name("resource_name"),
-                                              M.Name("key"), M.Name("opts")]))
-        else:
-            init = M.ExprStmt(M.Call(M.Attr(M.Call(M.Name("super")), "__init__"),
-                                     [M.Lit(component_type), M.Name("resource_name"), M.Lit(None), M.Name("opts")]))
+        init = M.ExprStmt(M.Call(M.Attr(M.Call(M.Name("super")), "__init__"),
+                                 [M.Lit(component_type), M.Name("resource_name"), M.Lit(None), M.Name("opts")],
+                                 [("key", M.Name("key"))] if info.keyed else []))
         decls = self._declarations(m, scope, names, syms, tr, f, component=True)
         body = [init] + mutable + validations + decls
         outs: list[M.Stmt] = []
@@ -1508,6 +1495,15 @@ class _Default(M.Expr):
 
 
 _DEFAULT = _Default()
+
+
+def _inherited_provider(component: bool, kind: str) -> M.Expr:
+    """The provider of ``kind`` a module's resources get when they name none
+    (12 § B5): inside a component, the one passed down to it, else the
+    program's default."""
+    if component:
+        return M.Call(M.Attr(M.Name("self"), "provider_for"), [M.Lit(kind)])
+    return M.Call(M.Name("default_provider"), [M.Lit(kind)])
 
 
 def _missing() -> Any:

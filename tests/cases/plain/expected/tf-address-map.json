@@ -104,6 +104,10 @@
       "tf": "fake_tagged.sized[\"small\"]"
     },
     {
+      "skip": "data source",
+      "tf": "module.labels[\"blue\"].data.fake_caller_identity.me"
+    },
+    {
       "nodes": [
         {
           "address": "labels:blue/this",
@@ -112,6 +116,10 @@
         }
       ],
       "tf": "module.labels[\"blue\"].fake_single.this"
+    },
+    {
+      "skip": "data source",
+      "tf": "module.labels[\"red\"].data.fake_caller_identity.me"
     },
     {
       "nodes": [
@@ -146,6 +154,10 @@
         }
       ],
       "tf": "module.readers.fake_slow.quota"
+    },
+    {
+      "skip": "data source",
+      "tf": "module.readers.module.badge.data.fake_caller_identity.me"
     },
     {
       "nodes": [
@@ -202,6 +214,10 @@
       "tf": "module.writers.fake_slow.quota"
     },
     {
+      "skip": "data source",
+      "tf": "module.writers.module.badge.data.fake_caller_identity.me"
+    },
+    {
       "nodes": [
         {
           "address": "writers/badge/this",
@@ -214,7 +230,7 @@
   ],
   "source": {
     "root": "..",
-    "sources_hash": "sha256:7bea78e091cb2ef5a9999969a88c267c35698a070500e39d2587098955545e89"
+    "sources_hash": "sha256:f65ef0080d5f9c7bfa6107f767bd406f513e134c1b7a7611359d60e6c043667c"
   },
   "stack": "plain",
   "tfmaps": {

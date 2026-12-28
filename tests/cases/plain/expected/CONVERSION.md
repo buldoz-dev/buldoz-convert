@@ -3,7 +3,7 @@
 Converted from Terraform by `bdz convert` (source: `tests/cases/plain`). Tick the items as you handle them, then delete this file. `TODO(bdz convert)` marks each place in the code.
 
 - Resources: 16 native (classification; every resource is written on its plain type until build step C4)
-- Data sources: 3 backend, 1 lookup, 1 remote_state
+- Data sources: 6 backend, 1 lookup, 1 remote_state
 
 ## Needs a human (18)
 
@@ -21,7 +21,7 @@ Converted from Terraform by `bdz convert` (source: `tests/cases/plain`). Tick th
 - [ ] `main.tf:126` fake_opaque.image: native target fake:Opaque not written yet (build step C4): tffake:fake_opaque on the plain path
 - [ ] `main.tf:127` fake_opaque.image: Payload: data.fake_lookup.image: provider lookups are not built yet (06 lookup; build step C9)
 - [ ] `main.tf:159` fake_member.lead: native target fake:Member not written yet (build step C4): tffake:fake_member on the plain path
-- [ ] `modules/label/main.tf:9` [modules/label] fake_single.this: native target fake:Single not written yet (build step C4): tffake:fake_single on the plain path
+- [ ] `modules/label/main.tf:12` [modules/label] fake_single.this: native target fake:Single not written yet (build step C4): tffake:fake_single on the plain path
 - [ ] `modules/team/main.tf:32` [modules/team] fake_parent.group: native target fake:Parent not written yet (build step C4): tffake:fake_parent on the plain path
 - [ ] `modules/team/main.tf:38` [modules/team] fake_member.member: native target fake:Member not written yet (build step C4): tffake:fake_member on the plain path
 - [ ] `modules/team/main.tf:45` [modules/team] fake_slow.quota: native target fake:Slow not written yet (build step C4): tffake:fake_slow on the plain path

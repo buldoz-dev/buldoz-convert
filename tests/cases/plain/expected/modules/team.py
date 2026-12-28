@@ -64,10 +64,10 @@ class Team(ComponentResource):
             "badge",
             name=f"{team}-badge",
             value_=parent_id,
-            opts=ResourceOptions(parent=self),
+            opts=ResourceOptions(parent=self, providers=[self.provider_for("tffake")]),
         )
 
-        # modules/team/main.tf:56 output "group_id"
+        # modules/team/main.tf:59 output "group_id"
         self.group_id = self.group.id
-        # modules/team/main.tf:60 output "member_names"
+        # modules/team/main.tf:63 output "member_names"
         self.member_names = [s.member_name for s in self.member]

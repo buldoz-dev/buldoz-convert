@@ -1,9 +1,9 @@
 """Helpers of a program converted from Terraform by bdz convert.
 
 Terraform's semantics where Python's differ (iteration order, set and
-number conversions, jsonencode's spelling), the address key rule, the rules
-of aws_iam_policy_document (the documents' JSON), and a few interim bridges the front-end does not offer yet (each says so). This file
-is yours: edit or inline it as the program evolves.
+number conversions, jsonencode's spelling), the address key rule and the
+rules of aws_iam_policy_document (the documents' JSON). This file is yours:
+edit or inline it as the program evolves.
 """
 
 from __future__ import annotations
@@ -489,43 +489,3 @@ def policy_json(
     ):
         text = text.replace(ch, esc)
     return text
-
-
-# ---------------------------------------------------------------- interim bridges
-
-
-def declare(
-    component: Any, type_: str, name: str, instance_key: str | None, opts: Any
-) -> None:
-    """Interim: declare a component with an instance key (a module call's
-    count or for_each). ``ComponentResource`` takes no key yet."""
-    from buldoz import ComponentResource
-    from buldoz.origin import node_origin
-
-    if instance_key is None:
-        ComponentResource.__init__(component, type_, name, None, opts)
-    else:
-        component._declare(type_, name, instance_key, opts, node_origin())
-
-
-def resources_of(component: Any) -> list[Any]:
-    """Interim: the resources declared under a component, for ``depends_on``
-    (until a component in ``depends_on`` stands for its resources)."""
-    from buldoz._program import program
-
-    prefix = component.address_prefix + "/"
-    return [
-        r
-        for address, r in sorted(program().resources.items())
-        if address.startswith(prefix)
-    ]
-
-
-def provider(component: Any, ns: str) -> Any:
-    """Interim: the provider of namespace ``ns`` a component's children get
-    (passed down, else the program's default)."""
-    from buldoz.components import providers_of
-    from buldoz.resource import _default_provider
-
-    found = providers_of(component).get(ns) if component is not None else None
-    return found or _default_provider(ns, {"file": "_tf.py", "line": 1})
