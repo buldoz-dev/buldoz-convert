@@ -205,6 +205,9 @@
     "sources_hash": "sha256:8bcdd2be97b144530c46fc021f86bf81614989a2378285f89e01c3e7b1f3aa21"
   },
   "stack": "native",
+  "state": {
+    "backend": "local"
+  },
   "tfmaps": {
     "fake": "sha256:39718c1a2765640f815632b8849b4789185c244c662f93a1f897b4297af3e6fa"
   }

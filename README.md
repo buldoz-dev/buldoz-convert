@@ -72,7 +72,9 @@ refused unless it holds an earlier conversion):
   or plain type, backend) or the parent property it was folded into
   (`property_of`: the parent's address, the property path, the item
   template), for `bdz import terraform` (engine `tf-address-map.schema.json`;
-  the identifiers come from the tfmap's `import` rules).
+  the identifiers come from the tfmap's `import` rules); also where the state
+  is (`state`: the backend block's literal s3 or local location) and which
+  empty account keys the importer fills (`accounts`: backend → key).
 - `CONVERSION.md`: the report's "needs a human" checklist.
 
 Data sources the converter writes today:
