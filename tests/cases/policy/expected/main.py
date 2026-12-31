@@ -20,7 +20,6 @@ buckets = _tf.toset(config.get_object("buckets", ["assets", "logs"]))
 # main.tf:32 data.fake_caller_identity.current: the backend's facts (account), read where used
 
 # main.tf:34 fake_parent.org
-# TODO(bdz convert): native target fake:Parent (build step C4); written on the plain path
 org = tffake.fake_parent(
     "org", name="org", description=f"account {Config('tffake').require('account')}"
 )
@@ -127,17 +126,14 @@ per_bucket = {
 #   }
 
 # main.tf:109 fake_named.merged
-# TODO(bdz convert): native target fake:Named (build step C4); written on the plain path
 merged_ = tffake.fake_named(
     "merged", name="merged", policy=_tf.policy_json(merged, minified=True)
 )
 
 # main.tf:114 fake_named.readers
-# TODO(bdz convert): native target fake:Named (build step C4); written on the plain path
 readers_ = tffake.fake_named("readers", name="readers", policy=_tf.policy_json(readers))
 
 # main.tf:119 fake_named.bucket
-# TODO(bdz convert): native target fake:Named (build step C4); written on the plain path
 bucket = {
     key: tffake.fake_named(
         "bucket",

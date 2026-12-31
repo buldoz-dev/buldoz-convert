@@ -1,0 +1,211 @@
+{
+  "address_map_version": 1,
+  "entries": [
+    {
+      "skip": "data source",
+      "tf": "data.shaped_caller.me"
+    },
+    {
+      "skip": "data source",
+      "tf": "data.shaped_policy_document.read"
+    },
+    {
+      "property_of": {
+        "address": "box/this",
+        "item": "$label",
+        "path": [
+          "Labels"
+        ]
+      },
+      "tf": "module.box.shaped_label.own"
+    },
+    {
+      "nodes": [
+        {
+          "address": "box/this",
+          "backend": "fake.default",
+          "type": "fake:Tagged"
+        }
+      ],
+      "tf": "module.box.shaped_tagged.this"
+    },
+    {
+      "property_of": {
+        "address": "main",
+        "item": "$label",
+        "path": [
+          "Labels"
+        ]
+      },
+      "tf": "module.labels.shaped_label.these[0]"
+    },
+    {
+      "property_of": {
+        "address": "main",
+        "item": "$label",
+        "path": [
+          "Labels"
+        ]
+      },
+      "tf": "module.labels.shaped_label.these[1]"
+    },
+    {
+      "property_of": {
+        "address": "box/this",
+        "item": "$label",
+        "path": [
+          "Labels"
+        ]
+      },
+      "tf": "shaped_label.box"
+    },
+    {
+      "property_of": {
+        "address": "main",
+        "item": "$label",
+        "path": [
+          "Labels"
+        ]
+      },
+      "tf": "shaped_label.main[\"blue\"]"
+    },
+    {
+      "property_of": {
+        "address": "main",
+        "item": "$label",
+        "path": [
+          "Labels"
+        ]
+      },
+      "tf": "shaped_label.main[\"green\"]"
+    },
+    {
+      "nodes": [
+        {
+          "address": "orphan",
+          "backend": "tfshaped.default",
+          "type": "tfshaped:shaped_label"
+        }
+      ],
+      "tf": "shaped_label.orphan"
+    },
+    {
+      "property_of": {
+        "address": "sized:large",
+        "item": "$label",
+        "path": [
+          "Labels"
+        ]
+      },
+      "tf": "shaped_label.sized[\"large\"]"
+    },
+    {
+      "property_of": {
+        "address": "sized:small",
+        "item": "$label",
+        "path": [
+          "Labels"
+        ]
+      },
+      "tf": "shaped_label.sized[\"small\"]"
+    },
+    {
+      "nodes": [
+        {
+          "address": "doc",
+          "backend": "fake.ops",
+          "type": "fake:Named"
+        }
+      ],
+      "tf": "shaped_named.doc"
+    },
+    {
+      "nodes": [
+        {
+          "address": "generated",
+          "backend": "fake.default",
+          "type": "fake:Named"
+        }
+      ],
+      "tf": "shaped_named.generated"
+    },
+    {
+      "nodes": [
+        {
+          "address": "literal",
+          "backend": "fake.default",
+          "type": "fake:Named"
+        }
+      ],
+      "tf": "shaped_named.literal"
+    },
+    {
+      "nodes": [
+        {
+          "address": "readme",
+          "backend": "tfshaped.ops",
+          "type": "tfshaped:shaped_note"
+        }
+      ],
+      "tf": "shaped_note.readme"
+    },
+    {
+      "nodes": [
+        {
+          "address": "org",
+          "backend": "fake.default",
+          "type": "fake:Parent"
+        }
+      ],
+      "tf": "shaped_parent.org"
+    },
+    {
+      "nodes": [
+        {
+          "address": "http",
+          "backend": "fake.default",
+          "type": "fake:Rule"
+        }
+      ],
+      "tf": "shaped_rule.http"
+    },
+    {
+      "nodes": [
+        {
+          "address": "main",
+          "backend": "fake.default",
+          "type": "fake:Tagged"
+        }
+      ],
+      "tf": "shaped_tagged.main"
+    },
+    {
+      "nodes": [
+        {
+          "address": "sized:large",
+          "backend": "fake.default",
+          "type": "fake:Tagged"
+        }
+      ],
+      "tf": "shaped_tagged.sized[\"large\"]"
+    },
+    {
+      "nodes": [
+        {
+          "address": "sized:small",
+          "backend": "fake.default",
+          "type": "fake:Tagged"
+        }
+      ],
+      "tf": "shaped_tagged.sized[\"small\"]"
+    }
+  ],
+  "source": {
+    "root": "..",
+    "sources_hash": "sha256:8bcdd2be97b144530c46fc021f86bf81614989a2378285f89e01c3e7b1f3aa21"
+  },
+  "stack": "native",
+  "tfmaps": {
+    "fake": "sha256:39718c1a2765640f815632b8849b4789185c244c662f93a1f897b4297af3e6fa"
+  }
+}

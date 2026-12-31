@@ -1,0 +1,21 @@
+# Converted from Terraform by bdz convert (source: tests/cases/native). Credentials live here, never in the program (10).
+
+[project]
+name = "native"
+runtime = "python"
+entry = "main.py"
+stack = "native"
+
+[config]
+"fake:account" = "000000000007"
+"fake:region" = "eu-west-3"
+"tfshaped:account" = "000000000007"
+"tfshaped:region" = "eu-west-3"
+
+[registries]
+fake = { path = "<shaped bundle>" }
+tfshaped = { path = "<tfshaped bundle>" }
+
+[providers]
+fake = { source = "buldoz/fake" }
+tfshaped = { source = "registry.opentofu.org/example/shaped" }  # TODO(bdz convert): the exact version (no .terraform.lock.hcl entry for example/shaped)

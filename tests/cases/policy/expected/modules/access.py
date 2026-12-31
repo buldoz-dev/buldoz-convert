@@ -45,7 +45,6 @@ class Access(ComponentResource):
         }
 
         # modules/access/main.tf:54 fake_named.role
-        # TODO(bdz convert): native target fake:Named (build step C4); written on the plain path
         self.role = tffake.fake_named(
             "role",
             name=name,

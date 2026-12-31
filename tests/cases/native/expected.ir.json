@@ -1,0 +1,251 @@
+{
+  "backends": {
+    "fake.default": {
+      "config": {
+        "account": "000000000007",
+        "partition": "fake",
+        "region": "eu-west-3"
+      },
+      "kind": "fake"
+    },
+    "fake.ops": {
+      "config": {
+        "account": "000000000008",
+        "partition": "fake",
+        "region": "us-east-1"
+      },
+      "kind": "fake"
+    },
+    "tfshaped.default": {
+      "config": {
+        "account": "000000000007",
+        "region": "eu-west-3"
+      },
+      "kind": "tfshaped"
+    },
+    "tfshaped.ops": {
+      "config": {
+        "account": "000000000008",
+        "region": "us-east-1"
+      },
+      "kind": "tfshaped"
+    }
+  },
+  "ir_version": "0.1",
+  "outputs": {
+    "doc_arn": {
+      "$t": "ref",
+      "address": "doc",
+      "path": [
+        "Arn"
+      ]
+    },
+    "main_id": {
+      "$t": "ref",
+      "address": "main",
+      "path": [
+        "Id"
+      ]
+    }
+  },
+  "program": {
+    "buldoz": "0.1.0",
+    "entry": "main.py",
+    "python": "3.13.18"
+  },
+  "resources": [
+    {
+      "address": "box/this",
+      "backend": "fake.default",
+      "properties": {
+        "Labels": [
+          "own",
+          "boxed"
+        ],
+        "Mode": "safe",
+        "Name": "box-dev"
+      },
+      "type": "fake:Tagged"
+    },
+    {
+      "address": "doc",
+      "adopt": {
+        "identifier": {
+          "Name": "doc-dev"
+        }
+      },
+      "backend": "fake.ops",
+      "lifecycle": {
+        "ignore_changes": [
+          [
+            "Tags"
+          ]
+        ]
+      },
+      "properties": {
+        "Name": "doc-dev",
+        "Policy": {
+          "Statement": [],
+          "Version": "2012-10-17"
+        },
+        "Tags": [
+          {
+            "Key": "Stage",
+            "Value": "dev"
+          }
+        ],
+        "Target": {
+          "$t": "ref",
+          "address": "main",
+          "path": [
+            "Endpoint"
+          ]
+        }
+      },
+      "type": "fake:Named"
+    },
+    {
+      "address": "generated",
+      "backend": "fake.default",
+      "properties": {
+        "Name": {
+          "$t": "autoname",
+          "prefix": "generated",
+          "suffix_len": 7
+        },
+        "Policy": {
+          "Statement": [
+            {
+              "Action": "fake:Read",
+              "Effect": "Allow",
+              "Resource": {
+                "$t": "ref",
+                "address": "main",
+                "path": [
+                  "Arn"
+                ]
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        }
+      },
+      "type": "fake:Named"
+    },
+    {
+      "address": "http",
+      "backend": "fake.default",
+      "properties": {
+        "Cidr": "10.0.0.0/16",
+        "ParentId": {
+          "$t": "ref",
+          "address": "org",
+          "path": [
+            "Id"
+          ]
+        },
+        "Port": 8080
+      },
+      "type": "fake:Rule"
+    },
+    {
+      "address": "literal",
+      "backend": "fake.default",
+      "properties": {
+        "Name": "literal",
+        "Policy": {
+          "Statement": [],
+          "Version": "2012-10-17"
+        }
+      },
+      "type": "fake:Named"
+    },
+    {
+      "address": "main",
+      "backend": "fake.default",
+      "properties": {
+        "Labels": [
+          "blue",
+          "green",
+          "red",
+          "amber"
+        ],
+        "Mode": "fast",
+        "Name": "main-dev",
+        "Size": 48,
+        "Tags": [
+          {
+            "Key": "Stage",
+            "Value": "dev"
+          }
+        ]
+      },
+      "type": "fake:Tagged"
+    },
+    {
+      "address": "org",
+      "backend": "fake.default",
+      "properties": {
+        "Description": "owned by 000000000007",
+        "Name": "org-dev"
+      },
+      "type": "fake:Parent"
+    },
+    {
+      "address": "orphan",
+      "backend": "tfshaped.default",
+      "properties": {
+        "label": "orphan",
+        "tagged": "tagged-outside"
+      },
+      "type": "tfshaped:shaped_label"
+    },
+    {
+      "address": "readme",
+      "backend": "tfshaped.ops",
+      "properties": {
+        "text": {
+          "$t": "interp",
+          "parts": [
+            "kept plain: ",
+            {
+              "$t": "ref",
+              "address": "doc",
+              "path": [
+                "Arn"
+              ]
+            }
+          ]
+        }
+      },
+      "type": "tfshaped:shaped_note"
+    },
+    {
+      "address": "sized:large",
+      "backend": "fake.default",
+      "properties": {
+        "Labels": [
+          "size-large"
+        ],
+        "Mode": "safe",
+        "Name": "sized-large",
+        "Size": 96
+      },
+      "type": "fake:Tagged"
+    },
+    {
+      "address": "sized:small",
+      "backend": "fake.default",
+      "properties": {
+        "Labels": [
+          "size-small"
+        ],
+        "Mode": "safe",
+        "Name": "sized-small",
+        "Size": 24
+      },
+      "type": "fake:Tagged"
+    }
+  ],
+  "stack": "native"
+}

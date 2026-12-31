@@ -55,8 +55,7 @@ def test_report_shape(report):
                        "modules": {"local": 1, "registry": 1},
                        "functions": {"language": 5, "interp": 1, "catalog": 2}}
     kinds = sorted({h["kind"] for h in report["needs_a_human"]})
-    assert kinds == ["config_value", "native_target", "registry_bundle", "sensitive_variable", "todo_attribute",
-                     "todo_module", "todo_provider"]
-    assert sum(h["kind"] == "native_target" for h in report["needs_a_human"]) == 7
+    assert kinds == ["config_value", "registry_bundle", "sensitive_variable", "todo_attribute", "todo_module",
+                     "todo_provider"]
     assert list(report["tfmaps"]) == ["fake"]
     json.loads(to_json(report))

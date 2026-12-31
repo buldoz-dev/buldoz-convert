@@ -29,7 +29,7 @@ def test_dry_run_text(fake_args, capsys):
     assert cli.command(fake_args) == 0
     out = capsys.readouterr().out
     assert out.startswith(f"bdz convert --dry-run: {CASE} (2 file(s), 2 module(s)); nothing written")
-    assert "Needs a human (15)" in out
+    assert "Needs a human (6)" in out
 
 
 def test_json_events_and_report_file(fake_args, tmp_path, capsys):

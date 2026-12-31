@@ -1,0 +1,12 @@
+curated:
+  target:
+    property: [Labels]
+    parent: shaped_tagged
+    parent_by: {tagged: id}
+    item: $label
+    exclusive: true
+    method: add_label
+  ignore: [id]
+  import:
+    id: $tagged/$label
+    identifier: {Id: $tagged}

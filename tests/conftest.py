@@ -49,3 +49,38 @@ def registry_cache(tmp_path_factory, monkeypatch) -> Path:
     cache = tmp_path_factory.mktemp("xdg-cache")
     monkeypatch.setenv("XDG_CACHE_HOME", str(cache))
     return cache / "buldoz" / "registries"
+
+
+NATIVE_CASE = REPO / "tests" / "cases" / "native"
+
+
+@pytest.fixture(scope="session")
+def shaped_bundle(tmp_path_factory, fake_registry) -> Path:
+    """The fake bundle with the test's own tfmap instead of the fake's: the
+    Terraform-shaped twin ``example/shaped`` (tests/cases/native/tfmap)
+    mapped onto the fake's native types, compiled and checked against
+    their entries as the bundle build does (its root does not move)."""
+    import shutil
+
+    from buldoz_core.registry import Bundle
+    from buldoz_registry.tfmap import compile_tfmap, load_tfmap, write_tfmap
+
+    out = tmp_path_factory.mktemp("shaped") / "bundle"
+    shutil.copytree(fake_registry, out)
+    bundle = Bundle.open(out)
+    entries = {t: bundle.entry(t) for t in bundle.types()}
+    doc, per_entry, whole = compile_tfmap(load_tfmap("example/shaped", NATIVE_CASE / "tfmap"), entries)
+    assert not per_entry and not whole, (per_entry, whole)
+    write_tfmap(out, doc)
+    return out
+
+
+@pytest.fixture(scope="session")
+def tfshaped_bundle(tmp_path_factory) -> Path:
+    """The shaped twin's plain bundle (namespace tfshaped), from its recording."""
+    from buldoz_registry.build import build, tfplugin_layer
+
+    out = tmp_path_factory.mktemp("tfshaped") / "bundle"
+    build([tfplugin_layer(NATIVE_CASE / "recording.json", ns="tfshaped")], ns="tfshaped", version="1.0.0",
+          out_dir=out)
+    return out

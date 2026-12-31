@@ -64,7 +64,6 @@ fake = tffake.Provider(
 prefix = f"{shared.stack}-app"
 
 # main.tf:88 fake_parent.org
-# TODO(bdz convert): native target fake:Parent (build step C4); written on the plain path
 org = tffake.fake_parent(
     "org",
     name=f"{prefix}-org",
@@ -73,7 +72,6 @@ org = tffake.fake_parent(
 )
 
 # main.tf:98 fake_tagged.sized
-# TODO(bdz convert): native target fake:Tagged (build step C4); written on the plain path
 sized = {
     key: tffake.fake_tagged(
         "sized",
@@ -86,7 +84,6 @@ sized = {
 }
 
 # main.tf:105 fake_tagged.replica
-# TODO(bdz convert): native target fake:Tagged (build step C4); written on the plain path
 replica = [
     tffake.fake_tagged(
         "replica",
@@ -98,11 +95,9 @@ replica = [
 ]
 
 # main.tf:114 fake_single.audit
-# TODO(bdz convert): native target fake:Single (build step C4); written on the plain path
 audit = tffake.fake_single("audit", name=f"{prefix}-audit") if with_audit else None
 
 # main.tf:119 fake_named.policy
-# TODO(bdz convert): native target fake:Named (build step C4); written on the plain path
 # TODO(bdz convert): Target: data.terraform_remote_state.network: terraform_remote_state is converted with build step C9 (◆4)
 policy = {
     key: tffake.fake_named(
@@ -116,7 +111,6 @@ policy = {
 }
 
 # main.tf:126 fake_opaque.image
-# TODO(bdz convert): native target fake:Opaque (build step C4); written on the plain path
 # TODO(bdz convert): Payload: data.fake_lookup.image: provider lookups are not built yet (06 lookup; build step C9)
 image = tffake.fake_opaque("image", payload=_tf.todo("data.fake_lookup.image.id"))
 
@@ -143,7 +137,6 @@ labels = {
 }
 
 # main.tf:159 fake_member.lead
-# TODO(bdz convert): native target fake:Member (build step C4); written on the plain path
 lead = {
     key: tffake.fake_member("lead", key=key, group_id=writers.group_id, member_name=key)
     for key in ["ann"]

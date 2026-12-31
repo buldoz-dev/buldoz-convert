@@ -1,0 +1,12 @@
+curated:
+  target: {type: 'fake:Tagged'}
+  attrs:
+    name: {path: [Name]}
+    retention_days: {path: [Size], unit: {tf: d, native: h}}
+    mode: {path: [Mode], value: {map: [[FAST, fast], [SAFE, safe]]}}
+    tags: {tags: true}
+  ignore: [id, arn, endpoint]
+  refs: {id: [Id], arn: [Arn], endpoint: [Endpoint], name: [Name]}
+  import:
+    id: $id
+    identifier: {Id: $id}

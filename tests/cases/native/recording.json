@@ -1,0 +1,253 @@
+{
+ "GetProviderSchema": {
+  "data_source_schemas": {
+   "shaped_caller": {
+    "block": {
+     "attributes": [
+      {
+       "computed": true,
+       "name": "account_id",
+       "type": "string"
+      },
+      {
+       "computed": true,
+       "name": "id",
+       "type": "string"
+      }
+     ]
+    },
+    "version": 0
+   }
+  },
+  "functions": {},
+  "list_resource_schemas": {},
+  "provider": {
+   "block": {
+    "attributes": [
+     {
+      "name": "account",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "name": "region",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "name": "partition",
+      "optional": true,
+      "type": "string"
+     }
+    ]
+   },
+   "version": 0
+  },
+  "resource_schemas": {
+   "shaped_label": {
+    "block": {
+     "attributes": [
+      {
+       "computed": true,
+       "name": "id",
+       "type": "string"
+      },
+      {
+       "name": "label",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "tagged",
+       "required": true,
+       "type": "string"
+      }
+     ]
+    },
+    "version": 0
+   },
+   "shaped_named": {
+    "block": {
+     "attributes": [
+      {
+       "computed": true,
+       "name": "arn",
+       "type": "string"
+      },
+      {
+       "name": "force_destroy",
+       "optional": true,
+       "type": "bool"
+      },
+      {
+       "computed": true,
+       "name": "id",
+       "type": "string"
+      },
+      {
+       "name": "legacy_mode",
+       "optional": true,
+       "type": "string"
+      },
+      {
+       "computed": true,
+       "name": "name",
+       "optional": true,
+       "type": "string"
+      },
+      {
+       "name": "name_prefix",
+       "optional": true,
+       "type": "string"
+      },
+      {
+       "name": "policy",
+       "optional": true,
+       "type": "string"
+      },
+      {
+       "name": "tags",
+       "optional": true,
+       "type": [
+        "map",
+        "string"
+       ]
+      },
+      {
+       "computed": true,
+       "name": "tags_all",
+       "optional": true,
+       "type": [
+        "map",
+        "string"
+       ]
+      },
+      {
+       "name": "target",
+       "optional": true,
+       "type": "string"
+      }
+     ]
+    },
+    "version": 0
+   },
+   "shaped_note": {
+    "block": {
+     "attributes": [
+      {
+       "computed": true,
+       "name": "id",
+       "type": "string"
+      },
+      {
+       "name": "text",
+       "required": true,
+       "type": "string"
+      }
+     ]
+    },
+    "version": 0
+   },
+   "shaped_parent": {
+    "block": {
+     "attributes": [
+      {
+       "name": "description",
+       "optional": true,
+       "type": "string"
+      },
+      {
+       "computed": true,
+       "name": "id",
+       "type": "string"
+      },
+      {
+       "name": "name",
+       "optional": true,
+       "type": "string"
+      }
+     ]
+    },
+    "version": 0
+   },
+   "shaped_rule": {
+    "block": {
+     "attributes": [
+      {
+       "name": "cidr",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "computed": true,
+       "name": "id",
+       "type": "string"
+      },
+      {
+       "name": "parent_id",
+       "required": true,
+       "type": "string"
+      },
+      {
+       "name": "port",
+       "required": true,
+       "type": "string"
+      }
+     ]
+    },
+    "version": 0
+   },
+   "shaped_tagged": {
+    "block": {
+     "attributes": [
+      {
+       "computed": true,
+       "name": "arn",
+       "type": "string"
+      },
+      {
+       "computed": true,
+       "name": "endpoint",
+       "type": "string"
+      },
+      {
+       "computed": true,
+       "name": "id",
+       "type": "string"
+      },
+      {
+       "name": "mode",
+       "optional": true,
+       "type": "string"
+      },
+      {
+       "name": "name",
+       "optional": true,
+       "type": "string"
+      },
+      {
+       "name": "retention_days",
+       "optional": true,
+       "type": "number"
+      },
+      {
+       "name": "tags",
+       "optional": true,
+       "type": [
+        "map",
+        "string"
+       ]
+      }
+     ]
+    },
+    "version": 0
+   }
+  },
+  "server_capabilities": {}
+ },
+ "licence": "Apache-2.0",
+ "protocol": 6,
+ "provider": "example/shaped",
+ "recording": 1,
+ "version": "1.0.0"
+}

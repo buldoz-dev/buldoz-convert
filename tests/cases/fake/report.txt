@@ -20,21 +20,12 @@ Module calls
   main.tf:84 module.rules  local ./modules/rules
   main.tf:90 module.registry_vpc  registry terraform-aws-modules/vpc/aws — not converted yet (registry and git modules: build step C8)
 
-Needs a human (15)
+Needs a human (6)
   - main.tf:31 variable 'api_token' is sensitive: create its secret ref (never copied from tfvars)
   - main.tf:36 variable 'owner' has no value: set config key 'owner'
   - main.tf:71 fake_named.by_port: Unknown: no native target property yet (TODO; input to the property track)
   - provider random has no configuration block: tfrandom.Provider("default") is declared with an empty config; set its backend config
-  - main.tf:48 fake_parent.main: native target fake:Parent not written yet (build step C4): tffake:fake_parent on the plain path
-  - main.tf:54 fake_tagged.web: native target fake:Tagged not written yet (build step C4): tffake:fake_tagged on the plain path
-  - main.tf:61 fake_tagged.optional: native target fake:Tagged not written yet (build step C4): tffake:fake_tagged on the plain path
-  - main.tf:66 fake_named.by_port: native target fake:Named not written yet (build step C4): tffake:fake_named on the plain path
-  - main.tf:71 fake_named.by_port: Unknown: not an argument of fake_named in recording buldoz/fake 2026.12.0: left out
-  - main.tf:74 fake_member.owner: native target fake:Member not written yet (build step C4): tffake:fake_member on the plain path
-  - main.tf:79 fake_secretive.token: native target fake:Secretive not written yet (build step C4): tffake:fake_secretive on the plain path
   - main.tf:90 module.registry_vpc: registry module terraform-aws-modules/vpc/aws: converted with build step C8; its resources are not in the program
-  - modules/rules/main.tf:17 [modules/rules] fake_rule.port: native target fake:Rule not written yet (build step C4): tffake:fake_rule on the plain path
-  - [registries] tffake: no registry bundle for buldoz/fake (not given with --registries, not shipped by an installed package buldoz_tffake, not in the registry cache registries/tffake/<version>): the engine needs it to plan (attribute shapes came from the recorded schema); install the provider's bundle or pass --registries tffake=<bundle>
   - [registries] tfrandom: no registry bundle for hashicorp/random (not given with --registries, not shipped by an installed package buldoz_tfrandom, not in the registry cache registries/tfrandom/<version>): attribute types are unknown, so values stay as written (a string default for a number attribute stays a string) and synth may refuse them; install the provider's bundle or pass --registries tfrandom=<bundle>
 
 Diagnostics

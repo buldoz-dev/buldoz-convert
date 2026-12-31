@@ -1,0 +1,15 @@
+curated:
+  target: {type: 'fake:Named'}
+  attrs:
+    name: {path: [Name]}
+    name_prefix: {autoname_prefix: true}
+    policy: {path: [Policy], codec: json_string}
+    target: {path: [Target]}
+    tags: {tags: true}
+  ignore: [id, arn, tags_all]
+  drop: {force_destroy: 'Terraform behaviour only (synthetic)'}
+  state_only: [legacy_mode]
+  refs: {id: [Name], arn: [Arn], name: [Name]}
+  import:
+    id: $name
+    identifier: {Name: $name}

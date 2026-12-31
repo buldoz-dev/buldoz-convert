@@ -46,6 +46,9 @@ class Sym:
     todo: str | None = None  # why it is a TODO
     facts: dict[str, M.Expr] = field(default_factory=dict)  # backend facts: attribute → expression
     attr_name: Callable[[str], str] | None = None  # resource attribute → Python name
+    # a native resource's attribute (the tfmap's refs): the object's expression, the Terraform attribute → the
+    # expression reading it (raises _Todo when the tfmap maps none)
+    attr_expr: Callable[[M.Expr, str], M.Expr] | None = None
     outputs: dict[str, str] = field(default_factory=dict)  # component output → attribute name
     json_kwargs: list[tuple[str, M.Expr]] = field(default_factory=list)  # policy: _tf.policy_json's options
 
@@ -274,6 +277,8 @@ class Translator:
         sym = ref.sym
         if sym is not None and ref.collection and sym.mode in ("count", "for_each"):
             raise _Todo("an attribute of a whole count/for_each collection")
+        if ref.kind == RESOURCE and sym is not None and sym.attr_expr is not None:
+            return _Ref(sym.attr_expr(ref.expr, name))
         if ref.kind == RESOURCE:
             py = sym.attr_name(name) if sym is not None and sym.attr_name else name
             return _Ref(M.Attr(ref.expr, py))

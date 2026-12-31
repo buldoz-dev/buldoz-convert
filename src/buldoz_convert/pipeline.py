@@ -28,12 +28,13 @@ class Conversion:
 
 def convert(config: Config, registries: Registries, schemas: dict[str, ProviderSchema], kinds: dict[str, str], *,
             root_label: str, stack: str, project: str, map_root: str = "..",
-            plain_paths: dict[str, Path] | None = None) -> Conversion:
+            plain_paths: dict[str, Path] | None = None, plain_sources: set[str] | None = None) -> Conversion:
     """Convert ``config``. ``plain_paths``: the paths of the plain bundles
     given (namespace → directory), for the shapes of plain types and the
     program's ``[registries]``; ``map_root``: the root module seen from the
-    program's directory (the address map's ``source.root``)."""
-    classifier = Classifier(config, registries, schemas, kinds)
+    program's directory (the address map's ``source.root``);
+    ``plain_sources``: providers kept on the plain path (``--plain``)."""
+    classifier = Classifier(config, registries, schemas, kinds, plain_sources or set())
     classifier.run()
     plain = {ns: p for ns, p in (plain_paths or {}).items() if ns in registries.bundles}
     shapes = Shapes({ns: registries.bundles[ns] for ns in plain}, dict(schemas))

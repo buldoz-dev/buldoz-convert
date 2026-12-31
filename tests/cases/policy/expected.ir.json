@@ -15,8 +15,7 @@
   "program": {
     "buldoz": "0.1.0",
     "entry": "main.py",
-    "python": "3.13.18",
-    "sources_hash": "sha256:5a930eb054e4f9e22911ae49db2b49f6faa48c4ce2722112c3c43adbe41f63a6"
+    "python": "3.13.18"
   },
   "resources": [
     {
