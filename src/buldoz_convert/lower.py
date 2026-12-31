@@ -42,7 +42,7 @@ from buldoz_core.naming import binding, property_name
 
 from . import model as M
 from .classify import Classifier, _Human, _is_toggle, dynamic_iterator
-from .config import Config, Module, ModuleCall, ProviderConfig, Resource
+from .config import Config, Module, ModuleCall, ProviderConfig, Resource, _static_string, _static_string_expr
 from .evaluate import ERROR, KNOWN, UNKNOWN, Scope, _Trace, for_each_items
 from .exprs import (
     COMPONENT,
@@ -155,6 +155,8 @@ class _Lowering:
         self.kinds_used: dict[str, str] = {}  # kind → provider source
         self.toml: dict[str, Any] = {"config": {}, "config_comments": {}, "credentials": {}, "comments": []}
         self.entries: list[dict[str, Any]] = []
+        # the address map's accounts: backend → the config key left empty for bdz import terraform
+        self.map_accounts: dict[str, str] = {}
         self._deferred_providers: list[tuple[ProviderConfig, list[M.Stmt], set[str]]] = []  # placed by dependencies
         self.map_root = "."
 
@@ -510,6 +512,7 @@ class _Lowering:
         explicit = _explicit_default_refs(m)
         needed = self._ref_kinds(m)
         accounts: dict[str, str] = {}  # role_arn source text → account config key
+        empty_keys: set[str] = set()  # the keys left empty (bdz import terraform fills them)
         for p in m.provider_configs:
             ref = f"{p.name}.{p.alias}" if p.alias else p.name
             kinds = needed.get(ref) or [self._default_kind(p.name, m)]
@@ -587,6 +590,7 @@ class _Lowering:
                             "bdz import terraform fills it from the ARNs in state")
                         self.human("config_value", f"provider {info.ref}: its account is config key {key!r}, "
                                    "left empty for bdz import terraform to fill", p.rng)
+                        empty_keys.add(key)
                     acct = Names(names.taken).add(key)
                     if acct not in names.taken:
                         names.taken.add(acct)
@@ -596,6 +600,8 @@ class _Lowering:
                     syms[f"account:{key}"] = Sym(M.Name(acct))
                 account = syms[f"account:{key}"].expr
                 kwargs.append(("account", account))
+                if key in empty_keys:
+                    self.map_accounts.update({i.backend: key for i in infos if _MAP_BACKEND.match(i.backend)})
             for i in infos:
                 i.region, i.account = region, account
             for b in p.config.blocks:
@@ -2121,6 +2127,11 @@ class _Lowering:
         doc: dict[str, Any] = {"address_map_version": 1,
                                "source": {"root": self._map_root(), "sources_hash": self.config.sources_hash},
                                "stack": self.stack, "entries": entries}
+        state = _state_location(self.config.root.backend)
+        if state is not None:
+            doc["state"] = state
+        if self.map_accounts:
+            doc["accounts"] = dict(sorted(self.map_accounts.items()))
         tfmaps = self.c.registries.tfmap_hashes()
         if tfmaps:
             doc["tfmaps"] = dict(sorted(tfmaps.items()))
@@ -2187,6 +2198,40 @@ class _Lowering:
 
 
 # ---------------------------------------------------------------- helpers
+
+
+# a backend instance name of the address map's accounts (tf-address-map.schema.json)
+_MAP_BACKEND = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
+
+
+def _state_location(backend: A.Block | None) -> dict[str, str] | None:
+    """The address map's ``state``: where bdz import terraform reads the Terraform
+    state (tf-address-map.schema.json). Literal values only: a backend configured
+    at `terraform init` (partial configuration), a cloud block or any backend other
+    than s3 and local leaves the field out, and the user passes --state."""
+    if backend is None:
+        return {"backend": "local"}  # Terraform's default backend
+    if backend.type != "backend" or not backend.labels or backend.labels[0] not in ("s3", "local"):
+        return None
+    kind = backend.labels[0]
+    attrs = dict(backend.body.attributes)
+    endpoints = attrs.pop("endpoints", None)  # s3: endpoints = { s3 = "…" } (the older endpoint argument too)
+    if endpoints is not None and isinstance(endpoints.expr, A.ObjectCons):
+        for k, v in endpoints.expr.items:
+            if (k.literal_name() or _static_string_expr(k.wrapped)) == "s3":
+                attrs["endpoint"] = A.Attribute("endpoint", v, endpoints.rng)
+    names = ("path", "workspace_dir") if kind == "local" else ("bucket", "key", "region", "workspace_key_prefix",
+                                                                 "endpoint")
+    doc = {"backend": kind}
+    for name in names:
+        if name in attrs:
+            value = _static_string(attrs[name])
+            if not value:
+                return None  # not a literal: read where Terraform reads it, through --state
+            doc[name] = value
+    if kind == "s3" and not ("bucket" in doc and "key" in doc):
+        return None
+    return doc
 
 
 # ComponentResource's own attributes: an output or a resource never takes these names.
