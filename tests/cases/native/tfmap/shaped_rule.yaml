@@ -1,0 +1,10 @@
+curated:
+  target: {type: 'fake:Rule'}
+  attrs:
+    parent_id: {path: [ParentId]}
+    port: {path: [Port], codec: number_string}
+    cidr: {path: [Cidr]}
+  ignore: [id]
+  refs: {id: [RuleId]}
+  import:
+    identifier: {RuleId: $id}

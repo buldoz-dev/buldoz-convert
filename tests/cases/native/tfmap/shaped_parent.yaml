@@ -1,0 +1,9 @@
+curated:
+  target: {type: 'fake:Parent'}
+  attrs:
+    name: {path: [Name]}
+    description: {path: [Description]}
+  ignore: [id]
+  refs: {id: [Id], name: [Name]}
+  import:
+    identifier: {Id: $id}

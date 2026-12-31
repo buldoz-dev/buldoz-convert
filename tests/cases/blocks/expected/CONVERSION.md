@@ -2,7 +2,7 @@
 
 Converted from Terraform by `bdz convert` (source: `tests/cases/blocks`). Tick the items as you handle them, then delete this file. `TODO(bdz convert)` marks each place in the code.
 
-- Resources: 2 plain (classification; every resource is written on its plain type until build step C4)
+- Resources: 2 plain
 - Data sources: none
 
 ## Needs a human (3)

@@ -149,8 +149,7 @@ def render_checklist(report: dict[str, Any], root_label: str) -> str:
              "them, then delete this file. `TODO(bdz convert)` marks each place in the code.", ""]
     resources_ = ", ".join(f"{n} {k}" for k, n in s["resources"].items() if n) or "none"
     data = ", ".join(f"{n} {k}" for k, n in s["data_sources"].items() if n) or "none"
-    lines += [f"- Resources: {resources_} (classification; every resource is written on its plain type until "
-              "build step C4)", f"- Data sources: {data}", ""]
+    lines += [f"- Resources: {resources_}", f"- Data sources: {data}", ""]
     human = report["needs_a_human"]
     lines.append(f"## Needs a human ({len(human)})")
     lines.append("")

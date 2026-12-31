@@ -103,62 +103,10 @@
       "message": "provider random has no configuration block: tfrandom.Provider(\"default\") is declared with an empty config; set its backend config"
     },
     {
-      "address": "fake_parent.main",
-      "kind": "native_target",
-      "message": "fake_parent.main: native target fake:Parent not written yet (build step C4): tffake:fake_parent on the plain path",
-      "origin": "main.tf:48"
-    },
-    {
-      "address": "fake_tagged.web",
-      "kind": "native_target",
-      "message": "fake_tagged.web: native target fake:Tagged not written yet (build step C4): tffake:fake_tagged on the plain path",
-      "origin": "main.tf:54"
-    },
-    {
-      "address": "fake_tagged.optional",
-      "kind": "native_target",
-      "message": "fake_tagged.optional: native target fake:Tagged not written yet (build step C4): tffake:fake_tagged on the plain path",
-      "origin": "main.tf:61"
-    },
-    {
-      "address": "fake_named.by_port",
-      "kind": "native_target",
-      "message": "fake_named.by_port: native target fake:Named not written yet (build step C4): tffake:fake_named on the plain path",
-      "origin": "main.tf:66"
-    },
-    {
-      "address": "fake_named.by_port",
-      "kind": "todo_attribute",
-      "message": "Unknown: not an argument of fake_named in recording buldoz/fake 2026.12.0: left out",
-      "origin": "main.tf:71"
-    },
-    {
-      "address": "fake_member.owner",
-      "kind": "native_target",
-      "message": "fake_member.owner: native target fake:Member not written yet (build step C4): tffake:fake_member on the plain path",
-      "origin": "main.tf:74"
-    },
-    {
-      "address": "fake_secretive.token",
-      "kind": "native_target",
-      "message": "fake_secretive.token: native target fake:Secretive not written yet (build step C4): tffake:fake_secretive on the plain path",
-      "origin": "main.tf:79"
-    },
-    {
       "address": "module.registry_vpc",
       "kind": "todo_module",
       "message": "module.registry_vpc: registry module terraform-aws-modules/vpc/aws: converted with build step C8; its resources are not in the program",
       "origin": "main.tf:90"
-    },
-    {
-      "address": "[modules/rules] fake_rule.port",
-      "kind": "native_target",
-      "message": "[modules/rules] fake_rule.port: native target fake:Rule not written yet (build step C4): tffake:fake_rule on the plain path",
-      "origin": "modules/rules/main.tf:17"
-    },
-    {
-      "kind": "registry_bundle",
-      "message": "[registries] tffake: no registry bundle for buldoz/fake (not given with --registries, not shipped by an installed package buldoz_tffake, not in the registry cache registries/tffake/<version>): the engine needs it to plan (attribute shapes came from the recorded schema); install the provider's bundle or pass --registries tffake=<bundle>"
     },
     {
       "kind": "registry_bundle",
@@ -471,7 +419,7 @@
       "other": 0,
       "registry": 1
     },
-    "needs_a_human": 15,
+    "needs_a_human": 6,
     "resources": {
       "fallback": 0,
       "folded": 0,

@@ -2,7 +2,7 @@
 
 Converted from Terraform by `bdz convert` (source: `tests/cases/aws_facts`). Tick the items as you handle them, then delete this file. `TODO(bdz convert)` marks each place in the code.
 
-- Resources: 1 plain (classification; every resource is written on its plain type until build step C4)
+- Resources: 1 plain
 - Data sources: 2 backend, 1 mechanism
 
 ## Needs a human (5)

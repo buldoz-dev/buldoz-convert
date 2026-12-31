@@ -47,7 +47,8 @@ def _pair(text: str, option: str) -> tuple[str, str]:
 
 def build_parser(prog: str) -> argparse.ArgumentParser:
     p = _Parser(prog=prog, description="Convert a Terraform configuration into a Buldoz program you own "
-                "(one-shot): resources on their plain tf<name>: types (native targets come with build step C4).")
+                "(one-shot): resources on the native types their provider's Terraform map names, else on their "
+                "plain tf<name>: types.")
     p.add_argument("dir", help="the root module (a directory of .tf files)")
     p.add_argument("--lang", choices=("python", "typescript"), default="python")
     p.add_argument("--out", metavar="DIR", help="where the program goes (default <dir>/buldoz)")
@@ -61,6 +62,9 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
                    "bundle found installed (package buldoz_<ns>, else the registry cache)")
     p.add_argument("--kind", action="append", default=[], metavar="PROVIDER=KEY",
                    help="the [providers] key of a plain provider (default tf<name>; repeatable)")
+    p.add_argument("--plain", action="append", default=[], metavar="PROVIDER",
+                   help="keep a provider's resources on its plain tf<name> types even where its bundle's Terraform "
+                   "map names native ones (hashicorp/aws; repeatable)")
     p.add_argument("--schema", action="append", default=[], metavar="PROVIDER=RECORDING",
                    help="a provider's recorded schema (bdz-registry record) to check names against (repeatable)")
     p.add_argument("--offline", action="store_true", help="use cached schemas and modules only")
@@ -134,7 +138,8 @@ def _run(args: argparse.Namespace, as_json: bool) -> int:
     plain = {ns: found.path.resolve() for ns, found in registries.found.items() if ns not in native}
     conversion = convert(config, registries, schemas, kinds, root_label=args.dir,
                          stack=args.stack or _name(root.name), project=args.project or _name(root.name),
-                         map_root=Path(os.path.relpath(root, out)).as_posix(), plain_paths=plain)
+                         map_root=Path(os.path.relpath(root, out)).as_posix(), plain_paths=plain,
+                         plain_sources={normalize_source(x) for x in args.plain})
     report, files = conversion.report, conversion.files
     report["program"] = {"out": str(args.out or os.path.join(args.dir, "buldoz")), "written": not args.dry_run,
                          "files": sorted(files)}

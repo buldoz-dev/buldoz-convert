@@ -29,7 +29,6 @@ class Team(ComponentResource):
         # modules/team/main.tf:28 data.fake_caller_identity.ops: the backend's facts (account), read where used
 
         # modules/team/main.tf:32 fake_parent.group
-        # TODO(bdz convert): native target fake:Parent (build step C4); written on the plain path
         self.group = tffake.fake_parent(
             "group",
             name=f"team-{team}",
@@ -38,7 +37,6 @@ class Team(ComponentResource):
         )
 
         # modules/team/main.tf:38 fake_member.member
-        # TODO(bdz convert): native target fake:Member (build step C4); written on the plain path
         self.member = [
             tffake.fake_member(
                 "member",
@@ -51,7 +49,6 @@ class Team(ComponentResource):
         ]
 
         # modules/team/main.tf:45 fake_slow.quota
-        # TODO(bdz convert): native target fake:Slow (build step C4); written on the plain path
         self.quota = tffake.fake_slow(
             "quota",
             name=f"{team}-quota",

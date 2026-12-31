@@ -35,18 +35,37 @@ class TypeShape:
     required: list[str] = field(default_factory=list)
     read_only: set[str] = field(default_factory=set)
     source: str = ""
+    definitions: dict[str, Any] = field(default_factory=dict)  # a native schema's #/definitions
+    methods: dict[str, str] = field(default_factory=dict)  # native: pointer → set_/add_ stem (12 § A9)
+
+    def _resolve(self, node: Any) -> Any:
+        seen = 0
+        while isinstance(node, dict) and isinstance(node.get("$ref"), str) and seen < 32:
+            ref = node["$ref"]
+            if not ref.startswith("#/definitions/"):
+                return node
+            node = self.definitions.get(ref.split("/")[-1], {})
+            seen += 1
+        return node
 
     def node(self, path: list[str]) -> dict[str, Any] | None:
+        """The schema node at ``path`` (``*``: an array's items)."""
         node: Any = {"type": "object", "properties": self.props}
         for part in path:
+            node = self._resolve(node)
             if not isinstance(node, dict):
                 return None
             if node.get("type") == "array":
-                node = node.get("items", {})
-            props = node.get("properties")
+                node = self._resolve(node.get("items", {}))
+                if part == "*":
+                    continue
+            if part == "*":
+                return None
+            props = node.get("properties") if isinstance(node, dict) else None
             if not isinstance(props, dict) or part not in props:
                 return None
             node = props[part]
+        node = self._resolve(node)
         return node if isinstance(node, dict) else None
 
     def has(self, path: list[str]) -> bool:
@@ -79,6 +98,26 @@ class Shapes:
         key = (kind, tf_type)
         if key not in self._cache:
             self._cache[key] = self._from_bundle(kind, tf_type) or self._from_recording(source, tf_type)
+        return self._cache[key]
+
+    def native(self, bundle: Bundle, type_name: str) -> TypeShape | None:
+        """A native type's shape: its registry schema and program names."""
+        key = (bundle.ns, type_name)
+        if key not in self._cache:
+            shape = None
+            if type_name in bundle:
+                try:
+                    entry = bundle.entry(type_name)
+                except RegistryError:
+                    entry = None
+                if entry is not None:
+                    schema = entry.get("schema", {})
+                    shape = TypeShape(dict(schema.get("properties", {})), dict(entry.get("names", {})),
+                                      list(schema.get("required", [])),
+                                      {p[0] for p in entry.get("read_only", []) if len(p) == 1},
+                                      f"bundle {bundle.ns}", dict(schema.get("definitions", {})))
+                    shape.methods = dict(entry.get("methods") or {})
+            self._cache[key] = shape
         return self._cache[key]
 
     def has_bundle(self, kind: str) -> bool:

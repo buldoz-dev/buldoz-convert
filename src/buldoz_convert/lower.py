@@ -1,13 +1,21 @@
 """Lowering (tf-convert § Pipeline: lower): the configuration model → the
 program model, the address map and the program's ``buldoz.toml`` content.
 
-Build step C3 writes every resource on its plain ``tf<name>:`` type (the
-identity mapping: Terraform's type and attribute names); C6 turns local
-modules into components. What C3 and C6 cannot write yet is a ``TODO`` in
-the code and an item of the report's "needs a human" list: native targets
-(C4), data sources other than backend facts and policy documents (C9:
-lookups, ``terraform_remote_state``, ``Type.get``), registry and git modules
-(C8).
+Each managed resource goes where ``targets`` decided (build step C4): a
+node of the native type the provider's tfmap names, its attributes renamed
+and transformed by the entry (``json_string``, ``number_string``,
+``value``, ``unit``, map-form tags, ``name_prefix``, ``drop``,
+``state_only``), references read through the entry's ``refs``; an item of
+its parent's property (``folded``: a constructor argument when the parent
+is in the same module and both are known at synth, else an
+``add_<item>``/``set_<prop>`` call, 12 § A9); or its plain ``tf<name>:``
+type, the identity mapping (Terraform's type and attribute names). A
+provider whose resources need both a native and a plain type is declared
+once per kind. C6 turns local modules into components. What cannot be
+written yet is a ``TODO`` in the code and an item of the report's "needs a
+human" list: ``split``/``extra`` structure, data sources other than backend
+facts and policy documents (C9: lookups, ``terraform_remote_state``,
+``Type.get``), registry and git modules (C8).
 
 Layout of the program (tf-convert § Output layout):
 
@@ -24,21 +32,37 @@ Layout of the program (tf-convert § Output layout):
 from __future__ import annotations
 
 import heapq
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from buldoz_core.naming import binding, property_name
+
 from . import model as M
-from .classify import BUILT_MECHANISMS, Classifier, _Human, _is_toggle, dynamic_iterator
+from .classify import Classifier, _Human, _is_toggle, dynamic_iterator
 from .config import Config, Module, ModuleCall, ProviderConfig, Resource
 from .evaluate import ERROR, KNOWN, UNKNOWN, Scope, _Trace, for_each_items
-from .exprs import COMPONENT, FACTS, POLICY, RESOURCE, TODO, Ctx, IterRef, Sym, Translator, value_to_model
+from .exprs import (
+    COMPONENT,
+    FACTS,
+    POLICY,
+    RESOURCE,
+    TODO,
+    Ctx,
+    IterRef,
+    Sym,
+    Translator,
+    _Todo,
+    value_to_model,
+)
 from .hcl import ast as A
 from .naming import Scope as Names
 from .naming import address_name, camel, export_name, identifier, key_valid, slug_keys
 from .policy import NotConverted, PolicyWriter, legacy_sid
 from .shapes import Shapes, TypeShape
+from .targets import Local, Out, Target, Var, _unwrap, plain_kind
 from .values import EvalError, TfSet, Unknown, find_unknown
 
 __all__ = ["Lowered", "lower"]
@@ -84,6 +108,10 @@ class ModuleInfo:
     outputs: dict[str, str] = field(default_factory=dict)  # output → attribute
     keyed: bool = False  # some call has count or for_each
     unknown_vars: set[str] = field(default_factory=set)  # variables some call gives a value known only at apply
+    alias_params: dict[tuple[str, str | None], str] = field(default_factory=dict)  # (alias, kind) → parameter
+    parent_params: dict[str, str] = field(default_factory=dict)  # variable → parameter holding a fold's parent
+    res_attrs: dict[str, str] = field(default_factory=dict)  # resource address → component attribute
+    call_attrs: dict[str, str] = field(default_factory=dict)  # module call → component attribute
 
 
 @dataclass
@@ -109,6 +137,12 @@ class _Lowering:
                  stack: str, project: str, root_label: str, plain_bundles: dict[str, Path]):
         self.config = config
         self.c = classifier
+        self.t = classifier.targets
+        self.native_kinds: set[str] = {ns for ns, _ in classifier.registries.tfmaps.values()}
+        self.by_kind: dict[tuple[str, str], ProviderInfo] = {}  # (root provider ref, kind) → info
+        self._ref_kinds_memo: dict[int, dict[str, list[str]]] = {}
+        self._ctor: dict[tuple[int, str], bool] = {}  # folded resource → written as its parent's argument
+        self._inline: dict[tuple[int, str], tuple[Translator, Ctx]] = {}  # fold parents whose inputs are inlined
         self.ev = classifier.ev
         self.shapes = shapes
         self.kinds = kinds
@@ -121,7 +155,7 @@ class _Lowering:
         self.kinds_used: dict[str, str] = {}  # kind → provider source
         self.toml: dict[str, Any] = {"config": {}, "config_comments": {}, "credentials": {}, "comments": []}
         self.entries: list[dict[str, Any]] = []
-        self._deferred_providers: list[tuple[ProviderConfig, M.Stmt, set[str]]] = []  # placed by dependencies
+        self._deferred_providers: list[tuple[ProviderConfig, list[M.Stmt], set[str]]] = []  # placed by dependencies
         self.map_root = "."
 
     # ---------------------------------------------------------------- report
@@ -140,6 +174,75 @@ class _Lowering:
         kind = self.kinds.get(local, f"tf{local}")
         self.kinds_used.setdefault(kind, m.provider_source(local))
         return kind
+
+    def _namespaces(self) -> set[str]:
+        """The provider modules the program imports (``aws``, ``tfaws``)."""
+        return set(self.kinds_used)
+
+    def _collide_names(self, m: Module) -> set[str]:
+        """Names several node-making resources of a module share (a folded
+        resource makes no node)."""
+        return _name_collisions(m, {a for a, r in m.resources.items()
+                                    if r.mode == "managed" and self.t.of(m, r).rung == "folded"})
+
+    def _collisions(self, m: Module) -> set[str]:
+        names = self._collide_names(m)
+        return {r.address for r in m.resources.values() if r.mode == "managed" and r.name in names}
+
+    def res_kind(self, m: Module, r: Resource) -> str:
+        """The backend kind of a resource's node (a folded resource: its parent's)."""
+        t = self.t.of(m, r)
+        local = r.provider.name if r.provider else r.implied_provider
+        if t.rung in ("native", "folded"):
+            self.kinds_used.setdefault(t.kind, f"buldoz/{t.kind}")
+            return t.kind
+        return self.kind_of(local, m)
+
+    def _ref_kinds(self, m: Module) -> dict[str, list[str]]:
+        """Provider reference in ``m`` (``aws``, ``aws.east``) → the backend
+        kinds its resources and the modules it calls need from it, native
+        first."""
+        if id(m) in self._ref_kinds_memo:
+            return self._ref_kinds_memo[id(m)]
+        out: dict[str, list[str]] = {}
+
+        def add(ref: str, kind: str) -> None:
+            kinds = out.setdefault(ref, [])
+            if kind not in kinds:
+                kinds.append(kind)
+
+        for r in m.resources.values():
+            local = r.provider.name if r.provider else r.implied_provider
+            if r.mode != "managed" or local == "terraform" or self.t.of(m, r).rung == "folded":
+                continue
+            add(str(r.provider) if r.provider else local, self.res_kind(m, r))
+        for call in m.module_calls.values():
+            child = m.children.get(call.name)
+            if child is None:
+                continue
+            for ref, kinds in self._ref_kinds(child).items():
+                if ref in call.providers:
+                    target = _traversal_text(call.providers[ref])
+                elif "." not in ref:
+                    target = ref
+                else:
+                    continue
+                for kind in kinds:
+                    if target:
+                        add(target, kind)
+        for kinds in out.values():
+            kinds.sort(key=lambda k: k not in self.native_kinds)
+        self._ref_kinds_memo[id(m)] = out
+        return out
+
+    def _kind_for(self, m: Module, ref: str) -> str:
+        """The kind a module's backend facts read for provider ``ref``."""
+        kinds = self._ref_kinds(m).get(ref)
+        if kinds:
+            return kinds[0]
+        info = self.providers.get(ref)
+        local = ref.split(".")[0]
+        return info.kind if info is not None else plain_kind(self.kinds, local)
 
     def source_text(self, m: Module, rng: A.Range) -> str:
         f = m.files.get(rng.file)
@@ -177,11 +280,27 @@ class _Lowering:
             for vname in m.variables:
                 info.params[vname] = names.add(vname, "param")
             aliases = _configuration_aliases(m)
-            for alias in aliases:
-                info.aliases[alias] = names.add(alias.replace(".", "_"), "provider")
+            ref_kinds = self._ref_kinds(m)
+            for alias in aliases:  # one parameter per backend kind the module needs from it
+                for i, kind in enumerate(ref_kinds.get(alias) or [None]):
+                    param = names.add(alias.replace(".", "_") + ("_plain" if i else ""), "provider")
+                    info.alias_params[(alias, kind)] = param
+                    info.aliases.setdefault(alias, param)
+            for vname in self.t.parent_params(m):
+                info.parent_params[vname] = names.add(f"{vname}_parent", "param")
             taken: set[str] = set()
             for oname in m.outputs:
                 info.outputs[oname] = _attribute(oname, taken)
+            # a component's resources and module calls are attributes (self.x): their own namespace, after the
+            # outputs; known before the files are written (a fold reaches a resource through a module's output)
+            attrs = Names(set(info.outputs.values()) | _COMPONENT_ATTRS)
+            collide = self._collide_names(m)
+            for r in m.resources.values():
+                if r.mode == "managed":
+                    info.res_attrs[r.address] = attrs.add(r.name if r.name not in collide
+                                                          else f"{r.name}_{_stem(r.type)}", "resource")
+            for call in m.module_calls.values():
+                info.call_attrs[call.name] = attrs.add(call.name, Path(call.source).name or "module")
             self.modules[id(m)] = info
         for m in self.config.modules():
             for call in m.module_calls.values():
@@ -242,7 +361,8 @@ class _Lowering:
     def _root(self) -> M.SourceFile:
         m = self.config.root
         scope = self._generic_scope(m)
-        names = Names(_reserved_root(self.modules.values()))
+        self._ref_kinds(m)  # every kind the program uses is known: their modules' names are taken
+        names = Names(_reserved_root(self.modules.values()) | self._namespaces())
         syms: dict[str, Sym] = {}
         f = M.SourceFile("main.py", f"Converted from Terraform by bdz convert (source: {self.root_label}; "
                          "see tf-address-map.json).", [])
@@ -376,22 +496,37 @@ class _Lowering:
 
     # ---------------------------------------------------------------- providers (root)
 
+    def _default_kind(self, local: str, m: Module) -> str:
+        """The kind of a provider no resource needs (backend facts only)."""
+        source = m.provider_source(local)
+        ns = self.t.native_ns(source)
+        if ns is not None:
+            self.kinds_used.setdefault(ns, f"buldoz/{ns}")
+            return ns
+        return self.kind_of(local, m)
+
     def _providers(self, m: Module, scope: Scope, names: Names, syms: dict[str, Sym], tr: Translator,
                    body: list[M.Stmt], f: M.SourceFile) -> None:
         explicit = _explicit_default_refs(m)
+        needed = self._ref_kinds(m)
         accounts: dict[str, str] = {}  # role_arn source text → account config key
         for p in m.provider_configs:
-            kind = self.kind_of(p.name, m)
+            ref = f"{p.name}.{p.alias}" if p.alias else p.name
+            kinds = needed.get(ref) or [self._default_kind(p.name, m)]
             backend_name = p.alias or "default"
-            info = ProviderInfo(p.name, p.alias, kind, f"{kind}.{backend_name}", None)
+            infos = [ProviderInfo(p.name, p.alias, kind, f"{kind}.{backend_name}", None) for kind in kinds]
+            info = infos[0]
             self.providers[info.ref] = info
+            for i in infos:
+                self.by_kind[(info.ref, i.kind)] = i
             attrs = p.config.attributes
             settings = {k: a for k, a in attrs.items() if k not in CREDENTIAL_ATTRS and k != "alias"}
             ctx = Ctx(scope)
             known = all(tr.status(a.expr, ctx)[0] == KNOWN for a in settings.values()) and \
                 not any(b.type == "default_tags" for b in p.config.blocks)
             literal_account = "account" in settings or "allowed_account_ids" in settings
-            self._credentials(p, info, tr, ctx, m)
+            for i in infos:
+                self._credentials(p, i, tr, ctx, m)
             role_arn = _role_arn(p)
             account_from_arn = None
             if role_arn is not None:
@@ -399,24 +534,30 @@ class _Lowering:
                 if status == KNOWN and isinstance(value, str) and _ARN_ACCOUNT.match(value):
                     account_from_arn = _ARN_ACCOUNT.match(value).group(1)  # type: ignore[union-attr]
             if not p.alias and p.name not in explicit and known and (literal_account or account_from_arn):
-                info.config_keys = True
-                for k, a in settings.items():
-                    value = tr.status(a.expr, ctx)[1]
-                    if k == "allowed_account_ids" and isinstance(value, list) and len(value) == 1:
-                        self.toml["config"][f"{kind}:account"] = value[0]
-                    else:
-                        self.toml["config"][f"{kind}:{k}"] = _plain(value)
-                if account_from_arn and not literal_account:
-                    self.toml["config"][f"{kind}:account"] = account_from_arn
-                cfg = M.Call(M.Name("Config"), [M.Lit(kind)])
-                info.account = M.Call(M.Attr(cfg, "require"), [M.Lit("account")])
-                info.region = M.Call(M.Attr(cfg, "get"), [M.Lit("region")])
+                for i in infos:
+                    kind = i.kind
+                    i.config_keys = True
+                    for k, a in settings.items():
+                        value = tr.status(a.expr, ctx)[1]
+                        if k == "allowed_account_ids" and isinstance(value, list) and len(value) == 1:
+                            self.toml["config"][f"{kind}:account"] = value[0]
+                        else:
+                            self.toml["config"][f"{kind}:{k}"] = _plain(value)
+                    if account_from_arn and not literal_account:
+                        self.toml["config"][f"{kind}:account"] = account_from_arn
+                    cfg = M.Call(M.Name("Config"), [M.Lit(kind)])
+                    i.account = M.Call(M.Attr(cfg, "require"), [M.Lit("account")])
+                    i.region = M.Call(M.Attr(cfg, "get"), [M.Lit("region")])
                 continue
-            var = names.add(f"{p.name}_{p.alias}" if p.alias else p.name, "provider")
-            info.var = var
+            base = f"{p.name}_{p.alias}" if p.alias else \
+                (f"{p.name}_default" if p.name in self._namespaces() else p.name)  # never the module's name
+            for n, i in enumerate(infos):  # one Provider per kind: the native one first, then <name>_plain
+                i.var = names.add(base + ("_plain" if n else ""), "provider")
             kwargs: list[tuple[str, M.Expr]] = []
             comments = [f"{p.rng.file}:{p.rng.line} provider \"{p.name}\"" + (f" (alias {p.alias})" if p.alias else "")]
             pre: list[M.Stmt] = []
+            region: M.Expr | None = None
+            account: M.Expr | None = None
             for k, a in settings.items():
                 value = tr.expr(a.expr, ctx)
                 if isinstance(value, M.Todo) or tr.unknown(a.expr, ctx):
@@ -426,9 +567,9 @@ class _Lowering:
                                "converted (a backend's config is known at synth)", a.rng)
                     continue
                 if k == "region":
-                    info.region = value
+                    region = value
                 if k == "account":
-                    info.account = value
+                    account = value
                 kwargs.append((k, value))
             if "account" not in settings and "allowed_account_ids" not in settings:
                 text = _one_line(self.source_text(m, role_arn.expr.rng)) if role_arn is not None else None
@@ -453,9 +594,10 @@ class _Lowering:
                                             [f"the account of provider {info.ref}"
                                              + ("" if account_from_arn else ", filled by bdz import terraform")]))
                     syms[f"account:{key}"] = Sym(M.Name(acct))
-                account_expr = syms[f"account:{key}"].expr
-                info.account = account_expr
-                kwargs.append(("account", account_expr))
+                account = syms[f"account:{key}"].expr
+                kwargs.append(("account", account))
+            for i in infos:
+                i.region, i.account = region, account
             for b in p.config.blocks:
                 if b.type == "default_tags":
                     tags = b.body.attributes.get("tags")
@@ -472,9 +614,12 @@ class _Lowering:
                 elif b.type not in CREDENTIAL_BLOCKS:
                     comments.append(f"{TODO_TAG}: block {b.type} is not converted")
                     self.human("todo_provider", f"provider {info.ref}: block {b.type} is not converted", b.rng)
-            f.imports.add(("buldoz.providers", kind))
-            stmt = M.Assign(M.Name(var), M.Call(M.Attr(M.Name(kind), "Provider"), [M.Lit(backend_name)], kwargs),
-                            comments)
+            stmts: list[M.Stmt] = []
+            for n, i in enumerate(infos):
+                f.imports.add(("buldoz.providers", i.kind))
+                stmts.append(M.Assign(M.Name(i.var), M.Call(M.Attr(M.Name(i.kind), "Provider"),  # type: ignore[arg-type]
+                                                            [M.Lit(backend_name)], kwargs),
+                                      comments if not n else [f"the same configuration for the plain types ({i.kind})"]))
             body.append(M.Blank())
             body.extend(pre)
             if pre:
@@ -486,35 +631,26 @@ class _Lowering:
                                                                    "tags" in b.body.attributes])
             if deps - {d for d in deps if d.startswith("var.")}:
                 body.pop()  # the blank
-                self._deferred_providers.append((p, stmt, deps))
+                self._deferred_providers.append((p, stmts, deps))
             else:
-                body.append(stmt)
+                body.extend(stmts)
         # resources whose provider has no configuration block (Terraform configured it from the
         # environment, or it needs none): an explicit backend with an empty config
-        for local, kind in sorted(self._implicit_providers(m).items()):
-            if local in self.providers:
+        for local, kinds in sorted(needed.items()):
+            if "." in local or local in self.providers:
                 continue
-            var = names.add(local, "provider")
-            info = ProviderInfo(local, None, kind, f"{kind}.default", var)
-            self.providers[local] = info
-            f.imports.add(("buldoz.providers", kind))
-            body.append(M.Blank())
-            body.append(M.Assign(M.Name(var), M.Call(M.Attr(M.Name(kind), "Provider"), [M.Lit("default")]),
-                                 [f"provider \"{local}\" has no configuration block",
-                                  f"{TODO_TAG}: set its backend config (Terraform read it from the environment)"]))
-            self.human("todo_provider", f"provider {local} has no configuration block: {kind}.Provider(\"default\") "
-                       "is declared with an empty config; set its backend config")
-
-    def _implicit_providers(self, m: Module) -> dict[str, str]:
-        out: dict[str, str] = {}
-        for mod in self.config.modules():
-            for r in mod.resources.values():
-                if r.mode != "managed":
-                    continue
-                local = r.provider.name if r.provider else r.implied_provider
-                out.setdefault(local, self.kinds.get(local, f"tf{local}"))
-                self.kinds_used.setdefault(out[local], mod.provider_source(local))
-        return {k: v for k, v in out.items() if k != "terraform"}
+            for n, kind in enumerate(kinds):
+                var = names.add(local + ("_plain" if n else ""), "provider")
+                info = ProviderInfo(local, None, kind, f"{kind}.default", var)
+                self.providers.setdefault(local, info)
+                self.by_kind[(local, kind)] = info
+                f.imports.add(("buldoz.providers", kind))
+                body.append(M.Blank())
+                body.append(M.Assign(M.Name(var), M.Call(M.Attr(M.Name(kind), "Provider"), [M.Lit("default")]),
+                                     [f"provider \"{local}\" has no configuration block",
+                                      f"{TODO_TAG}: set its backend config (Terraform read it from the environment)"]))
+                self.human("todo_provider", f"provider {local} has no configuration block: {kind}.Provider(\"default\") "
+                           "is declared with an empty config; set its backend config")
 
     def _credentials(self, p: ProviderConfig, info: ProviderInfo, tr: Translator, ctx: Ctx, m: Module) -> None:
         attrs = p.config.attributes
@@ -572,6 +708,23 @@ class _Lowering:
             if root:
                 deps |= self._provider_dep(r)
             nodes[r.address] = _Node(r.address, _pos(r.rng), deps, ("resource", r))
+        for r in m.resources.values():
+            # a fold whose item depends on the parent (a policy named after the group it is attached to) would
+            # be a cycle: references to the parent's own inputs read the value the program gives them
+            t = self.t.of(m, r) if r.mode == "managed" else None
+            if t is not None and t.rung == "folded" and isinstance(t.parent, Local) and t.parent_module is m \
+                    and t.parent_address in nodes \
+                    and _reaches(nodes, nodes[r.address].deps - {t.parent_address}, t.parent_address):
+                self._inline[(id(m), t.parent_address)] = (tr, Ctx(scope))
+        for r in m.resources.values():  # constructor folds: the child's dependencies are its parent's
+            if r.mode == "managed" and self._ctor_candidate(m, r, scope):
+                parent = self.t.of(m, r).parent_address
+                assert parent is not None
+                rest = nodes[r.address].deps - {parent}
+                self._ctor[(id(m), r.address)] = parent in nodes and not _reaches(nodes, rest, parent)
+                if self._ctor[(id(m), r.address)]:
+                    nodes[parent].deps |= rest
+                    del nodes[r.address]
         for call in m.module_calls.values():
             deps = _refs_of([a.expr for a in call.inputs.values()] + [x for x in (call.count, call.for_each) if x] +
                             list(call.depends_on) + list(call.providers.values()))
@@ -603,7 +756,7 @@ class _Lowering:
             prev_block = None
             out.append(M.Blank())
             if kind == "provider":
-                out.append(payload)
+                out.extend(payload)
             elif kind == "resource":
                 if payload.mode == "managed":
                     out.extend(self._resource(payload, m, scope, syms, tr, f, component))
@@ -617,16 +770,19 @@ class _Lowering:
         """What each declaration's name stands for (references may come before
         declarations in the source, and providers read module outputs)."""
         syms["@symbols"] = Sym(M.Lit(None))
-        collide = _name_collisions(m)
-        # a component's resources and module calls are attributes (self.x): their own namespace, after the outputs
-        attrs = Names(set(self.modules[id(m)].outputs.values()) | _COMPONENT_ATTRS) if component else names
+        collide = self._collide_names(m)
+        info = self.modules.get(id(m))
         for r in m.resources.values():
             if r.mode == "data":  # values (policy documents): the function's own names
                 syms[r.address] = self._data_sym(r, m, scope, names)
             else:
-                syms[r.address] = self._resource_sym(r, m, scope, attrs, component, collide)
+                ident = info.res_attrs[r.address] if component and info is not None else \
+                    names.add(r.name if r.name not in collide else f"{r.name}_{_stem(r.type)}", "resource")
+                syms[r.address] = self._resource_sym(r, m, scope, ident, component)
         for call in m.module_calls.values():
-            syms[f"module.{call.name}"] = self._call_sym(call, m, attrs, component)
+            ident = info.call_attrs[call.name] if component and info is not None else \
+                names.add(call.name, Path(call.source).name or "module")
+            syms[f"module.{call.name}"] = self._call_sym(call, m, ident, component)
         for local in m.locals.values():
             syms[f"local.{local.name}"] = Sym(M.Name(names.add(local.name, "local")))
 
@@ -644,18 +800,84 @@ class _Lowering:
 
     # ---------------------------------------------------------------- resources
 
-    def _resource_sym(self, r: Resource, m: Module, scope: Scope, names: Names, component: bool,
-                      collide: set[str]) -> Sym:
-        ident = names.add(r.name if r.name not in collide else f"{r.name}_{_stem(r.type)}", "resource")
+    def _resource_sym(self, r: Resource, m: Module, scope: Scope, ident: str, component: bool) -> Sym:
         expr: M.Expr = M.Attr(M.Name("self"), ident) if component else M.Name(ident)
         local = r.provider.name if r.provider else r.implied_provider
-        kind = self.kind_of(local, m)
-        shape = self.shapes.resource(kind, m.provider_source(local), r.type)
         mode = _mode(r.count, r.for_each)
         status = self._instances_status(r.count, r.for_each, scope)
         if status == UNKNOWN:
             return Sym(expr, TODO, mode, todo=f"{r.address}: count/for_each known only at apply")
+        t = self.t.of(m, r)
+        if t.rung == "folded":
+            return Sym(expr, TODO, mode, todo=f"{r.address} is folded into its parent's "
+                       f"{'/'.join(t.target['property'])} (no object of its own)")
+        if t.rung == "native":
+            shape = self._native_shape(t)
+            return Sym(expr, RESOURCE, mode,
+                       attr_expr=lambda obj, a, t=t, s=shape, r=r, m=m: self._native_ref(obj, a, t, s, r, m=m))
+        kind = self.kind_of(local, m)
+        shape = self.shapes.resource(kind, m.provider_source(local), r.type)
         return Sym(expr, RESOURCE, mode, attr_name=(lambda a, s=shape: s.py_name([a]) if s else a))
+
+    def _input_expr(self, r: Resource, attr: str, t: Target, inline: tuple[Translator, Ctx],
+                    m: Module) -> M.Expr | None:
+        """The expression the program gives the property ``attr`` reads, when
+        it is one of the resource's own inputs (None otherwise)."""
+        entry = t.entry or {}
+        attrs = entry.get("attrs") or {}
+        target = (entry.get("refs") or {}).get(attr) or (attrs.get(attr) or {}).get("path")
+        if not isinstance(target, list):
+            return None
+        for name, a in r.config.attributes.items():
+            spec = attrs.get(name) or {}
+            if spec.get("path") == target and not ({"codec", "value", "unit"} & set(spec)):
+                tr, ctx = inline
+                value = tr.expr(a.expr, ctx)
+                if isinstance(value, M.Todo):
+                    return None
+                self.difference("fold_cycle", f"{_mod(m)}{r.address}.{attr}: read as the value the program gives "
+                                f"it (a fold into {r.address} would otherwise form a dependency cycle)",
+                                _mod(m) + r.address)
+                return value
+        return None
+
+    def _native_shape(self, t: Target) -> TypeShape | None:
+        bundle = self.c.registries.bundles.get(t.kind)
+        return self.shapes.native(bundle, t.type) if bundle is not None and t.type else None
+
+    def _native_ref(self, obj: M.Expr, attr: str, t: Target, shape: TypeShape | None, r: Resource,
+                    seen: frozenset[str] = frozenset(), m: Module | None = None) -> M.Expr:
+        """``x.<attr>`` of a native resource: the attribute the tfmap's
+        ``refs`` name (``id`` → ``RoleName``), a template of them, or the
+        property the attribute maps to."""
+        entry = t.entry or {}
+        inline = self._inline.get((id(m), r.address)) if m is not None else None
+        if inline is not None and r.count is None and r.for_each is None:
+            got = self._input_expr(r, attr, t, inline, m)  # type: ignore[arg-type]
+            if got is not None:
+                return got
+        spec: Any = (entry.get("refs") or {}).get(attr)
+        if spec is None:
+            a = (entry.get("attrs") or {}).get(attr) or {}
+            if "path" in a and not ({"codec", "value", "unit"} & set(a)):
+                spec = a["path"]
+            elif a.get("tags"):
+                spec = ["Tags"]
+        if spec is None or attr in seen:
+            raise _Todo(f"{r.type}.{attr}: the tfmap maps it to no attribute of {t.type}")
+        if isinstance(spec, list):
+            if len(spec) != 1 or spec[0] == "*":
+                raise _Todo(f"{r.type}.{attr}: a nested attribute of {t.type} ({'/'.join(spec)})")
+            return M.Attr(obj, _py_top(shape, spec[0]))
+        parts: list[str | M.Expr] = []
+        for kind, value in _template_parts(str(spec)):
+            if kind == "text":
+                parts.append(value)
+            elif kind == "self":
+                parts.append(M.Attr(obj, _py_top(shape, value)))
+            else:
+                parts.append(self._native_ref(obj, value, t, shape, r, seen | {attr}))
+        return _fstr_parts(parts)
 
     def _instances_status(self, count: A.Expr | None, for_each: A.Expr | None, scope: Scope) -> str:
         if count is None and for_each is None:
@@ -674,34 +896,404 @@ class _Lowering:
         address = _mod(m) + r.address
         comments = [f"{r.rng.file}:{r.rng.line} {r.address}"]
         comments = comments + self._carried_comments(m, r.rng)
-        if sym.kind == TODO:
-            comments.append(f"{TODO_TAG}: {sym.todo}")
+        t = self.t.of(m, r)
+        if self._instances_status(r.count, r.for_each, scope) == UNKNOWN:
+            comments.append(f"{TODO_TAG}: {r.address}: count/for_each known only at apply")
             self.human("todo_resource", f"{address}: count/for_each known only at apply: not converted", r.rng,
                        address)
             return [M.Comment(comments + _commented(self.source_text(m, r.rng)))]
+        if t.rung == "folded":
+            return self._fold_stmt(r, m, scope, tr, f, t, comments, address)
+        if t.rung == "native":
+            return self._native_resource(r, m, scope, syms, tr, f, component, t, sym, comments, address)
         local = r.provider.name if r.provider else r.implied_provider
         kind = self.kind_of(local, m)
         source = m.provider_source(local)
         shape = self.shapes.resource(kind, source, r.type)
-        what = self._native_target(r, m)
-        if what is not None:
-            comments.append(f"{TODO_TAG}: native target {what} (build step C4); written on the plain path")
-            self.human("native_target", f"{address}: native target {what} not written yet (build step C4): "
-                       f"{kind}:{r.type} on the plain path", r.rng, address)
+        if t.reason and self.t.native_ns(source) is not None:
+            comments.append(f"plain type: {t.reason}")
         f.imports.add(("buldoz.providers", kind))
         ctx = self._instance_ctx(r, scope)
         kwargs, extra_comments = self._arguments(r.config, r.type, shape, ctx, tr, m, address, top=True)
         comments += extra_comments
-        opts = self._options(r, m, ctx, syms, tr, f, component, comments, address)
+        opts = self._options(r, m, ctx, syms, tr, f, component, comments, address, kind)
         call_kwargs = list(kwargs)
         mode = sym.mode
         if mode in ("count", "for_each"):
             call_kwargs.insert(0, ("key", self._key_expr(r.count, r.for_each, scope, tr, ctx)))
         if opts is not None:
             call_kwargs.append(("opts", opts))
-        name = address_name(r.name if r.address not in _collisions_of(m) else f"{r.name}-{_stem(r.type, '-')}")
+        name = address_name(r.name if r.address not in self._collisions(m) else f"{r.name}-{_stem(r.type, '-')}")
         call = M.Call(M.Attr(M.Name(kind), r.type), [M.Lit(name)], call_kwargs)
         return [self._instances_stmt(sym.expr, call, r.count, r.for_each, scope, tr, comments)]
+
+    # ---------------------------------------------------------------- native resources (C4)
+
+    def _native_resource(self, r: Resource, m: Module, scope: Scope, syms: dict[str, Sym], tr: Translator,
+                         f: M.SourceFile, component: bool, t: Target, sym: Sym, comments: list[str],
+                         address: str) -> list[M.Stmt]:
+        ns = t.kind
+        assert t.type is not None
+        shape = self._native_shape(t)
+        service, cls = binding(t.type)
+        f.imports.add(("buldoz.providers", ns))
+        ctx = self._instance_ctx(r, scope)
+        kwargs, extra = self._native_arguments(r.config, r, t, shape, ctx, tr, m, f, address)
+        comments += extra
+        folded: dict[str, list[M.Expr]] = {}
+        for child, ct in self._ctor_children(m, r):
+            key = _py_top(shape, ct.target["property"][0])
+            folded.setdefault(key, []).append(self._ctor_value(child, ct, m, scope, tr, shape))
+            comments.append(f"{child.rng.file}:{child.rng.line} {child.address} → {key}"
+                            + (" (exclusive: see CONVERSION.md)" if ct.target.get("exclusive") else ""))
+            comments += self._carried_comments(m, child.rng)
+        for key, values in folded.items():
+            kwargs.append((key, _concat_lists(values)))
+        opts = self._options(r, m, ctx, syms, tr, f, component, comments, address, ns, t, shape)
+        call_kwargs = _keyword_args(kwargs)
+        if sym.mode in ("count", "for_each"):
+            call_kwargs.insert(0, ("key", self._key_expr(r.count, r.for_each, scope, tr, ctx)))
+        if opts is not None:
+            call_kwargs.append(("opts", opts))
+        name = address_name(r.name if r.address not in self._collisions(m) else f"{r.name}-{_stem(r.type, '-')}")
+        cls_expr = M.Attr(M.Attr(M.Name(ns), service), cls) if service else M.Attr(M.Name(ns), cls)
+        call = M.Call(cls_expr, [M.Lit(name)], call_kwargs)
+        return [self._instances_stmt(sym.expr, call, r.count, r.for_each, scope, tr, comments)]
+
+    def _native_arguments(self, body: A.Body, r: Resource, t: Target, shape: TypeShape | None, ctx: Ctx,
+                          tr: Translator, m: Module, f: M.SourceFile, address: str, base: tuple[str, ...] = (),
+                          skip: frozenset[str] = frozenset()) -> tuple[list[tuple[str, M.Expr]], list[str]]:
+        """A resource body as the native type's arguments, by the tfmap
+        entry's ``attrs`` (paths relative to ``base``: a folded item's
+        property); the comments for what is dropped, left out or a TODO."""
+        entry = t.entry or {}
+        attrs: dict[str, Any] = entry.get("attrs") or {}
+        ignore = set(entry.get("ignore") or [])
+        drop = entry.get("drop") or {}
+        state_only = set(entry.get("state_only") or [])
+        tree = _Tree()
+        comments: list[str] = []
+
+        def text(a: A.Attribute) -> str:
+            return _one_line(self.source_text(m, a.rng))
+
+        def unmapped(tf_path: str, a: A.Attribute | A.Block) -> None:
+            what = text(a) if isinstance(a, A.Attribute) else f"block {tf_path}"
+            if tf_path in ignore:
+                comments.append(f"{what}: computed by the provider, left out")
+            elif tf_path in drop:  # the report lists these (classify)
+                reason = drop[tf_path] if isinstance(drop, dict) else "Terraform behaviour only"
+                comments.append(f"{what}: dropped ({reason})")
+            elif tf_path in state_only:
+                comments.append(f"{TODO_TAG}: {what}: cloud state {t.type} does not serve yet (state_only)")
+            else:
+                comments.append(f"{TODO_TAG}: {what}: not mapped to {t.type} by the tfmap")
+
+        def value_of(tf_path: str, a: A.Attribute, spec: dict[str, Any], path: list[str], c: Ctx) -> M.Expr | None:
+            uses = set(tr.uses)
+            value = tr.expr(a.expr, c)
+            if isinstance(value, M.Todo):
+                comments.append(f"{TODO_TAG}: {tf_path}: {value.reason}")
+                self.human("todo_expression", f"{tf_path}: {value.reason}", a.rng, address)
+                return value
+            if spec.get("codec") == "json_string":
+                json_text = value
+                value = self._json_value(value, a.expr, tr, c, f)
+                if value is not json_text and isinstance(_unwrap(a.expr), A.ScopeTraversal):
+                    tr.uses = uses  # a policy document's .json read as the document: no _tf.policy_json
+                if isinstance(value, M.Todo):
+                    comments.append(f"{TODO_TAG}: {tf_path}: {value.reason}")
+                    self.human("todo_expression", f"{tf_path}: {value.reason}", a.rng, address)
+                return value
+            if "value" in spec:
+                value = _value_map(value, spec["value"])
+            if "unit" in spec:
+                value = _unit(value, spec["unit"])
+            want = shape.value_type(list(base) + path) if shape is not None else None
+            return self._coerce(value, a.expr, want, tr, c)
+
+        def attribute(tf_path: str, a: A.Attribute, into: _Tree, rel: int, c: Ctx) -> None:
+            spec = attrs.get(tf_path)
+            if tf_path in skip:
+                return
+            if spec is None:
+                unmapped(tf_path, a)
+                return
+            if spec.get("autoname_prefix"):
+                comments.append(f"{text(a)}: autonamed (Buldoz's prefix is the logical name, 12 § A5)")
+                self.human("autoname", f"{tf_path}: the name is generated from the logical name; to keep the "
+                           "existing object, set its name to the one in state", a.rng, address)
+                return
+            if spec.get("tags"):
+                path = list(spec.get("path") or ["Tags"])
+                value = tr.expr(a.expr, c)
+                if isinstance(value, M.Todo):
+                    comments.append(f"{TODO_TAG}: {tf_path}: {value.reason}")
+                    self.human("todo_expression", f"{tf_path}: {value.reason}", a.rng, address)
+                into.put(path[rel:], value)  # map form (12 § B6)
+                return
+            if "path" not in spec:
+                kind = next(iter(set(spec) - {"path"}), "?")
+                comments.append(f"{TODO_TAG}: {text(a)}: {kind} is not written yet")
+                self.human("todo_attribute", f"{tf_path}: tfmap {kind} (not written yet)", a.rng, address)
+                return
+            path = list(spec["path"])
+            value = value_of(tf_path, a, spec, path, c)
+            if value is not None and not into.put(path[rel:], value):
+                comments.append(f"{TODO_TAG}: {text(a)}: path {'/'.join(path)} does not fit its block")
+
+        def block_item(b: A.Body, prefix: str, c: Ctx) -> tuple[list[str], _Tree] | None:
+            """A nested block as an item of the list its attributes' paths name."""
+            specs = {k: v for k, v in attrs.items() if k.startswith(prefix + ".") and "path" in v}
+            if not specs:
+                return None
+            paths = [v["path"] for v in specs.values()]
+            star = [p.index("*") if "*" in p else -1 for p in paths]
+            if len(set(star)) != 1 or (star[0] >= 0 and len({tuple(p[:star[0]]) for p in paths}) != 1):
+                return None
+            container = paths[0][:star[0]] if star[0] >= 0 else []
+            rel = star[0] + 1 if star[0] >= 0 else 0
+            item = _Tree() if star[0] >= 0 else tree
+            for name, a in b.attributes.items():
+                attribute(f"{prefix}.{name}", a, item, rel, c)
+            for inner in b.blocks:
+                unmapped(f"{prefix}.{inner.type}", inner)
+            return container, item
+
+        for name, a in body.attributes.items():
+            attribute(name, a, tree, 0, ctx)
+        for b in body.blocks:
+            if b.type == "timeouts" and not base:
+                continue
+            if b.type == "dynamic" and b.labels:
+                bname = b.labels[0]
+                content = b.body.blocks_of("content")
+                fe = b.body.attributes.get("for_each")
+                if not content or fe is None or tr.unknown(fe.expr, ctx):
+                    comments.append(f"{TODO_TAG}: dynamic {bname}: not converted")
+                    continue
+                it = dynamic_iterator(b)
+                it_name = next(iter(it))
+                kname, vname = f"{identifier(it_name)}_key", f"{identifier(it_name)}_value"
+                inner = ctx.bind({it_name: (IterRef(kname, vname), it[it_name])})
+                one = block_item(content[0].body, bname, inner)
+                if one is None or not one[0]:
+                    unmapped(bname, b)
+                    continue
+                tr.uses.add("_tf")
+                coll = tr.expr(fe.expr, ctx)
+                tree.extend(one[0], M.Spread(M.Comp(one[1].model(shape, list(base) + one[0] + ["*"]),
+                                                    [kname, vname], M.Call(M.Attr(M.Name("_tf"), "items"), [coll]))))
+                continue
+            got = block_item(b.body, b.type, ctx)
+            if got is None:
+                unmapped(b.type, b)
+                continue
+            container, item = got
+            if container:
+                tree.extend(container, item)
+        return tree.kwargs(shape, list(base)), comments
+
+    def _json_value(self, value: M.Expr, expr: A.Expr, tr: Translator, ctx: Ctx, f: M.SourceFile) -> M.Expr:
+        """A JSON string (``json_string``) as the object the native type takes:
+        ``jsonencode(x)`` → x, a policy document's ``.json`` → the document,
+        a literal → its value, else ``json.loads`` at synth."""
+        e = _unwrap(expr)
+        if isinstance(e, A.FunctionCall) and e.name == "jsonencode" and len(e.args) == 1:
+            return tr.expr(e.args[0], ctx)
+        if isinstance(value, M.Call) and isinstance(value.func, M.Attr) and value.func.name == "policy_json" \
+                and isinstance(value.func.obj, M.Name) and value.func.obj.id == "_tf" and value.args:
+            return value.args[0]  # a policy document's .json: the document itself
+        if isinstance(e, A.TemplateExpr) and e.is_string_literal():
+            try:
+                return value_to_model(json.loads(str(e.parts[0].value)))  # type: ignore[attr-defined]
+            except ValueError:
+                return M.Todo("…", "not valid JSON")
+        if tr.unknown(expr, ctx):
+            return M.Todo("…", "a JSON string known only at apply (the native type takes the object)")
+        f.imports.add(("json", None))
+        return M.Call(M.Attr(M.Name("json"), "loads"), [value])
+
+    # ---------------------------------------------------------------- folds (relation property)
+
+    def _ctor_candidate(self, m: Module, r: Resource, scope: Scope) -> bool:
+        """A folded resource written as its parent's constructor argument:
+        parent single, in the same module, the child unconditional with
+        instances known at synth, an item of a top-level list property the
+        parent does not set itself."""
+        t = self.t.of(m, r)
+        if t.rung != "folded" or not isinstance(t.parent, Local) or t.parent_module is not m:
+            return False
+        if "item" not in t.target or len(t.target["property"]) != 1:
+            return False
+        parent = m.resources.get(t.parent_address or "")
+        if parent is None or parent.count is not None or parent.for_each is not None:
+            return False
+        if r.count is not None and _toggle_or_one(r.count):
+            return False
+        if (r.count is not None or r.for_each is not None) and \
+                self._instances_status(r.count, r.for_each, scope) == UNKNOWN:
+            return False
+        prop = t.target["property"][0]
+        pattrs = (self.t.of(m, parent).entry or {}).get("attrs") or {}
+        return not any((pattrs.get(name) or {}).get("path", [None])[0] == prop for name in parent.config.attributes)
+
+    def _ctor_children(self, m: Module, r: Resource) -> list[tuple[Resource, Target]]:
+        return [(c, ct) for _, c, ct in self.t.folds_into(m, r.address) if self._ctor.get((id(m), c.address))]
+
+    def _ctor_value(self, child: Resource, t: Target, m: Module, scope: Scope, tr: Translator,
+                    shape: TypeShape | None) -> M.Expr:
+        """A folded child's items, as the list its parent's argument takes."""
+        known = self._known_items(child, t, scope)
+        if known is not None:
+            return M.ListE([value_to_model(_plain(v)) for v in known])
+        ctx = self._instance_ctx(child, scope)
+        item = self._fold_item(child, t, m, ctx, tr, shape)
+        mode = _mode(child.count, child.for_each)
+        if mode == "single":
+            return M.ListE([item])
+        if mode == "count":
+            n = tr.expr(child.count, Ctx(scope.with_instance()))  # type: ignore[arg-type]
+            return M.Comp(item, ["index"], M.Call(M.Name("range"), [n]))
+        names, iterable = self._iterable(child.for_each, scope, tr, Ctx(scope))  # type: ignore[arg-type]
+        return M.Comp(item, names, iterable)
+
+    def _known_items(self, child: Resource, t: Target, scope: Scope) -> list[Any] | None:
+        """The items of a counted or for_each child whose single-attribute
+        item is known at convert time for every instance (a literal list)."""
+        parts = _template_parts(str(t.target.get("item", "")))
+        if child.count is None and child.for_each is None or len(parts) != 1 or parts[0][0] != "tf":
+            return None
+        a = child.config.attributes.get(parts[0][1])
+        if a is None:
+            return None
+        coll = child.count if child.count is not None else child.for_each
+        if self.ev.evaluate(coll, scope.with_instance()).status != KNOWN:  # type: ignore[arg-type]
+            return None  # from variables: the program keeps the loop
+        try:
+            inst = self.ev.instances(child.count, child.for_each, scope.with_instance(), _Trace())
+        except EvalError:
+            return None
+        pairs = [(i, None) for i in inst] if isinstance(inst, list) else \
+            [(_missing(), kv) for kv in inst.items()] if isinstance(inst, dict) else None
+        if pairs is None:
+            return None
+        out = []
+        for index, each in pairs:
+            res = self.ev.evaluate(a.expr, scope.with_instance(index, each, Unknown({"self"})))
+            if res.status == UNKNOWN or find_unknown(res.value) or isinstance(res.value, (dict, list, Unknown)):
+                return None
+            out.append(res.value)
+        return out
+
+    def _fold_item(self, child: Resource, t: Target, m: Module, ctx: Ctx, tr: Translator,
+                   shape: TypeShape | None) -> M.Expr:
+        """The item a folded resource adds: the entry's ``item`` template over
+        its attributes, or (no template) an object from its ``attrs``."""
+        item = t.target.get("item")
+        if item is None:
+            kwargs, _ = self._native_arguments(child.config, child, t, shape, ctx, tr, m, M.SourceFile("", "", []),
+                                               _mod(m) + child.address, tuple(t.target["property"]),
+                                               frozenset(t.target.get("parent_by", {})))
+            return M.DictE([(M.Lit(k), v) for k, v in kwargs])
+        parts: list[str | M.Expr] = []
+        for kind, value in _template_parts(str(item)):
+            if kind == "text":
+                parts.append(value)
+                continue
+            a = child.config.attributes.get(value) if kind == "tf" else None
+            if a is None:
+                return M.Todo(str(item), f"{child.address}: {value} is not set")
+            parts.append(tr.expr(a.expr, ctx))
+        return _fstr_parts(parts)
+
+    def _fold_stmt(self, r: Resource, m: Module, scope: Scope, tr: Translator, f: M.SourceFile, t: Target,
+                   comments: list[str], address: str) -> list[M.Stmt]:
+        """A folded resource as an ``add_<item>``/``set_<prop>`` call on its
+        parent (in a loop or a condition for a counted or toggled one)."""
+        assert t.parent is not None and t.parent_module is not None
+        ctx = self._instance_ctx(r, scope)
+        pm = t.parent_module
+        parent_t = self.t.of(pm, pm.resources[t.parent_address or ""])
+        pshape = self._native_shape(parent_t)
+        prop = list(t.target["property"])
+        method = t.target.get("method") or _method_of(pshape, prop)
+        obj, guard = self._parent_obj(t.parent, m, ctx, tr)
+        item = self._fold_item(r, t, m, ctx, tr, pshape)
+        if method is None or isinstance(obj, M.Todo):
+            why = "no set_/add_ method for the property" if method is None else obj.reason  # type: ignore[union-attr]
+            comments.append(f"{TODO_TAG}: folded into {t.parent_address} {'/'.join(prop)}: {why}")
+            self.human("todo_resource", f"{address}: folded into its parent's {'/'.join(prop)}: {why}", r.rng,
+                       address)
+            return [M.Comment(comments + _commented(self.source_text(m, r.rng)))]
+        if isinstance(item, M.Todo):
+            comments.append(f"{TODO_TAG}: {item.reason}")
+            self.human("todo_expression", f"{address}: {item.reason}", r.rng, address)
+        comments.append(f"folded into {_parent_desc(t)} {'/'.join(prop)}"
+                        + (" (exclusive: see CONVERSION.md)" if t.target.get("exclusive") else ""))
+        body: list[M.Stmt] = [M.ExprStmt(M.Call(M.Attr(obj, method), [item]))]
+        if guard is not None:
+            body = [M.If(guard, body)]
+        mode = _mode(r.count, r.for_each)
+        if mode == "toggle":
+            cond = _toggle_condition(r.count)  # type: ignore[arg-type]
+            if cond is not None:
+                test = tr.expr(cond[0], Ctx(scope))
+                body = [M.If(M.Unary("not", test) if cond[1] else test, body)]
+        elif mode == "count":
+            n = tr.expr(r.count, Ctx(scope.with_instance()))  # type: ignore[arg-type]
+            body = [M.For(["index"], M.Call(M.Name("range"), [n]), body)]
+        elif mode == "for_each":
+            names, iterable = self._iterable(r.for_each, scope, tr, Ctx(scope))  # type: ignore[arg-type]
+            used = {x.id for e in (obj, item) for x in M.walk_expr(e) if isinstance(x, M.Name)}
+            if names == ["key", "value"] and "value" not in used and isinstance(iterable, M.Call) \
+                    and isinstance(iterable.func, M.Attr) and iterable.func.name == "items" and not iterable.args:
+                names, iterable = ["key"], iterable.func.obj  # a mapping's keys (ruff PERF102)
+            body = [M.For(names, iterable, body)]
+        first = body[0]
+        first.comments = comments + list(first.comments)  # type: ignore[attr-defined]
+        return body
+
+    def _parent_obj(self, parent: Local | Out | Var, m: Module, ctx: Ctx,
+                    tr: Translator) -> tuple[M.Expr, M.Expr | None]:
+        """The parent object of a fold, seen from module ``m``, and the guard
+        it needs (a module call toggled off has no object)."""
+        if isinstance(parent, Local):
+            return tr.expr(parent.obj, ctx), None
+        if isinstance(parent, Out):
+            sym = tr.syms.get(f"module.{parent.call}")
+            child = m.children.get(parent.call)
+            if sym is None or sym.kind != COMPONENT or child is None:
+                return M.Todo(f"module.{parent.call}", f"module.{parent.call} is not in the program"), None
+            obj: M.Expr = sym.expr
+            for attr in self._out_attrs(child, parent.inner):
+                obj = M.Attr(obj, attr)
+            guard = M.Op("is not", sym.expr, M.Lit(None)) if sym.mode == "toggle" else None
+            return obj, guard
+        info = self.modules.get(id(m))
+        if info is None or parent.name not in info.parent_params:
+            return M.Todo(f"var.{parent.name}", f"var.{parent.name}: no parent parameter"), None
+        return M.Name(info.parent_params[parent.name]), None
+
+    def _out_attrs(self, m: Module, inner: Local | Out) -> list[str]:
+        """The attribute chain from a component to the resource an output names."""
+        info = self.modules[id(m)]
+        if isinstance(inner, Local):
+            return [info.res_attrs[inner.address]]
+        return [info.call_attrs[inner.call]] + self._out_attrs(m.children[inner.call], inner.inner)
+
+    def _var_inner(self, child: Module, var: str, call: ModuleCall) -> Local | Out | Var | None:
+        """How a call gives the parent behind a module variable."""
+        for t in self.t._decided.values():
+            stack = [t.parent]
+            while stack:
+                q = stack.pop()
+                if isinstance(q, Var):
+                    for _cm, c, inner in q.calls:
+                        if c is call and q.name == var:
+                            return inner
+                        stack.append(inner)
+        return None
 
     def _instance_ctx(self, block: Resource | ModuleCall, scope: Scope) -> Ctx:
         inst = self._call_scope(scope, block)
@@ -903,12 +1495,13 @@ class _Lowering:
         return M.Call(M.Attr(M.Name("_tf"), helper), [value])
 
     def _options(self, r: Resource, m: Module, ctx: Ctx, syms: dict[str, Sym], tr: Translator, f: M.SourceFile,
-                 component: bool, comments: list[str], address: str) -> M.Expr | None:
+                 component: bool, comments: list[str], address: str, kind: str, native: Target | None = None,
+                 shape: TypeShape | None = None) -> M.Expr | None:
         opts: list[tuple[str, M.Expr]] = []
         if component:
             opts.append(("parent", M.Name("self")))
         if r.provider is not None:
-            prov = self._provider_expr(str(r.provider), m, component)
+            prov = self._provider_expr(str(r.provider), m, component, kind)
             if prov is None:
                 comments.append(f"{TODO_TAG}: provider = {r.provider}: no such provider configuration")
             elif prov is not _DEFAULT:
@@ -917,7 +1510,7 @@ class _Lowering:
         if deps is not None:
             opts.append(("depends_on", deps))
         if r.lifecycle is not None:
-            opts += self._lifecycle(r, m, ctx, tr, comments, address)
+            opts += self._lifecycle(r, m, ctx, tr, comments, address, native, shape)
         for b in r.config.blocks:
             if b.type == "timeouts":
                 values = []
@@ -931,6 +1524,8 @@ class _Lowering:
                     f.imports.add(("buldoz", "CustomTimeouts"))
                     opts.append(("custom_timeouts", M.Call(M.Name("CustomTimeouts"), [], values)))
         imp = self._import_of(r, m, ctx, tr)
+        if imp is not None and native is not None:
+            imp = self._native_import(imp, native, shape, comments)
         if imp is not None:
             f.imports.add(("buldoz", "Adopt"))
             opts.append(("import_", M.Call(M.Name("Adopt"), [imp])))
@@ -955,8 +1550,32 @@ class _Lowering:
                 return tr.expr(ident.expr, ctx)
         return None
 
+    def _native_import(self, imp: M.Expr, t: Target, shape: TypeShape | None, comments: list[str]) -> M.Expr | None:
+        """An ``import`` block's id as the native identifier (the tfmap's
+        ``import`` rule: the id template parsed back into attributes)."""
+        rule = (t.entry or {}).get("import") or {}
+        identifier = rule.get("identifier") or {}
+        template = rule.get("id", "$id")
+        if not isinstance(imp, M.Lit) or not isinstance(imp.value, str) or not isinstance(template, str):
+            comments.append(f"{TODO_TAG}: import id: only a literal id is parsed by the tfmap's import rule")
+            return None
+        values = _parse_template(template, imp.value)
+        if values is None:
+            comments.append(f"{TODO_TAG}: import id {imp.value!r} does not match {template!r}")
+            return None
+        out: list[tuple[M.Expr, M.Expr]] = []
+        for prop, tmpl in identifier.items():
+            parts = _template_parts(str(tmpl))
+            if not all(k == "text" or (k == "tf" and v in values) for k, v in parts):
+                comments.append(f"{TODO_TAG}: import: {prop} = {tmpl!r} needs the state (bdz import terraform)")
+                return None
+            out.append((M.Lit(prop), M.Lit("".join(v if k == "text" else values[v] for k, v in parts))))
+        if len(out) == 1:
+            return out[0][1]
+        return M.DictE(out)  # type: ignore[arg-type]
+
     def _lifecycle(self, r: Resource, m: Module, ctx: Ctx, tr: Translator, comments: list[str],
-                   address: str) -> list[tuple[str, M.Expr]]:
+                   address: str, native: Target | None = None, shape: TypeShape | None = None) -> list[tuple[str, M.Expr]]:
         assert r.lifecycle is not None
         out: list[tuple[str, M.Expr]] = []
         attrs = r.lifecycle.body.attributes
@@ -974,6 +1593,8 @@ class _Lowering:
                 paths = []
                 for item in (ic.expr.items if isinstance(ic.expr, A.TupleCons) else [ic.expr]):
                     text = _path_text(item)
+                    if text is not None and native is not None:
+                        text = _native_path_text(text, native, shape)
                     if text is None:
                         comments.append(f"{TODO_TAG}: ignore_changes entry {self.source_text(m, item.rng)}")
                     else:
@@ -1024,16 +1645,19 @@ class _Lowering:
             return None
         return M.ListE(out)
 
-    def _provider_expr(self, ref: str, m: Module, component: bool) -> M.Expr | None:
-        """The Provider object a provider reference stands for in this module."""
+    def _provider_expr(self, ref: str, m: Module, component: bool, kind: str | None = None) -> M.Expr | None:
+        """The Provider object (of ``kind``) a provider reference stands for in this module."""
         if not component:
-            info = self.providers.get(ref)
+            info = self.by_kind.get((ref, kind)) if kind else None
+            info = info or self.providers.get(ref)
             if info is None:
                 return None
             if info.var is None:
                 return _DEFAULT if "." not in ref else None
             return M.Name(info.var)
         info_m = self.modules[id(m)]
+        if (ref, kind) in info_m.alias_params:
+            return M.Name(info_m.alias_params[(ref, kind)])
         if ref in info_m.aliases:
             return M.Name(info_m.aliases[ref])
         if "." not in ref:
@@ -1041,22 +1665,6 @@ class _Lowering:
         return None
 
     # ---------------------------------------------------------------- data sources
-
-    def _native_target(self, r: Resource, m: Module) -> str | None:
-        """The native target the provider's tfmap gives (written with C4)."""
-        local = r.provider.name if r.provider else r.implied_provider
-        found = self.c.registries.tfmaps.get(m.provider_source(local))
-        entry = found[1].types.get(r.type) if found else None
-        if entry is None:
-            return None
-        t = entry["target"]
-        if "type" in t and "mechanism" not in t:
-            return t["type"]
-        if "property" in t:
-            return f"{t['parent']} property {'/'.join(t['property'])}"
-        if "mechanism" in t and t["mechanism"] in BUILT_MECHANISMS:
-            return f"mechanism {t['mechanism']}"
-        return None
 
     def _data_target(self, r: Resource, m: Module) -> tuple[str, dict[str, Any]]:
         local = r.provider.name if r.provider else r.implied_provider
@@ -1108,8 +1716,6 @@ class _Lowering:
     def _provider_facts(self, r: Resource, m: Module) -> tuple[M.Expr | None, M.Expr | None]:
         """The account and region of a data source's backend, as expressions."""
         ref = str(r.provider) if r.provider else r.implied_provider
-        local = ref.split(".")[0]
-        kind = self.kinds.get(local, f"tf{local}")
 
         def of(provider: M.Expr) -> tuple[M.Expr, M.Expr]:
             cfg = M.Attr(provider, "config")
@@ -1128,7 +1734,7 @@ class _Lowering:
             return of(M.Name(info_m.aliases[ref]))
         if "." in ref:
             return None, None
-        return of(_inherited_provider(not info_m.conventions, kind))
+        return of(_inherited_provider(not info_m.conventions, self._kind_for(m, ref)))
 
     def _data(self, r: Resource, m: Module, scope: Scope, syms: dict[str, Sym], tr: Translator) -> list[M.Stmt]:
         sym = syms[r.address]
@@ -1154,8 +1760,7 @@ class _Lowering:
 
     # ---------------------------------------------------------------- module calls
 
-    def _call_sym(self, call: ModuleCall, m: Module, names: Names, component: bool) -> Sym:
-        ident = names.add(call.name, Path(call.source).name or "module")
+    def _call_sym(self, call: ModuleCall, m: Module, ident: str, component: bool) -> Sym:
         expr: M.Expr = M.Attr(M.Name("self"), ident) if component else M.Name(ident)
         mode = _mode(call.count, call.for_each)
         child = m.children.get(call.name)
@@ -1197,26 +1802,39 @@ class _Lowering:
         for vname, var in child.variables.items():
             if vname not in call.inputs and var.default is None:
                 comments.append(f"{TODO_TAG}: variable {vname} of the module has no value")
+        for vname, param in info.parent_params.items():  # the parents of folds behind module variables
+            inner = self._var_inner(child, vname, call)
+            if inner is None:
+                comments.append(f"{TODO_TAG}: {param}: the parent behind var.{vname} is not found")
+                kwargs.append((param, M.Lit(None)))
+                continue
+            obj, _guard = self._parent_obj(inner, m, ctx, tr)
+            kwargs.append((param, obj if not isinstance(obj, M.Todo) else M.Lit(None)))
         opts: list[tuple[str, M.Expr]] = []
         default_providers: list[M.Expr] = []
+        child_kinds = self._ref_kinds(child)
         for key, value in call.providers.items():
             target = _traversal_text(value)
-            prov = self._provider_expr(target or "", m, component) if target else None
-            if prov is None:
-                comments.append(f"{TODO_TAG}: providers {key} = {target}: no such provider configuration")
-                continue
-            if prov is _DEFAULT:
-                if not component:
-                    tr.uses.add("default_provider")
-                kind = self.kinds.get(target.split(".")[0], f"tf{target.split('.')[0]}")  # type: ignore[union-attr]
-                prov = _inherited_provider(component, kind)
-            if key in info.aliases:
-                kwargs.append((info.aliases[key], prov))
-            elif "." not in key:
-                default_providers.append(prov)
-            else:
-                comments.append(f"{TODO_TAG}: providers {key}: the module declares no configuration alias {key}")
-        for alias, param in info.aliases.items():
+            kinds: list[str | None] = list(child_kinds.get(key) or [None])
+            for kind in kinds:
+                prov = self._provider_expr(target or "", m, component, kind) if target else None
+                if prov is None:
+                    comments.append(f"{TODO_TAG}: providers {key} = {target}: no such provider configuration")
+                    break
+                if prov is _DEFAULT:
+                    if not component:
+                        tr.uses.add("default_provider")
+                    local = target.split(".")[0]  # type: ignore[union-attr]
+                    prov = _inherited_provider(component, kind or self._kind_for(m, local))
+                if key in info.aliases:
+                    param = info.alias_params.get((key, kind)) or info.aliases[key]
+                    kwargs.append((param, prov))
+                elif "." not in key:
+                    default_providers.append(prov)
+                else:
+                    comments.append(f"{TODO_TAG}: providers {key}: the module declares no configuration alias {key}")
+                    break
+        for (alias, _kind), param in info.alias_params.items():
             if alias not in call.providers:
                 comments.append(f"{TODO_TAG}: provider {alias} of the module is not passed")
                 kwargs.append((param, M.Lit(None)))
@@ -1245,7 +1863,7 @@ class _Lowering:
         m = info.module
         scope = self._generic_scope(m)
         f = M.SourceFile(info.file, f"Terraform module {m.rel}, converted by bdz convert.", [])
-        names = Names(_reserved_root(self.modules.values()) | set(info.params.values()) |
+        names = Names(_reserved_root(self.modules.values()) | self._namespaces() | set(info.params.values()) |
                       set(info.aliases.values()) | {"self", "resource_name", "opts", "key"})
         syms: dict[str, Sym] = {}
         for vname, param in info.params.items():
@@ -1269,8 +1887,10 @@ class _Lowering:
                 if default is None:
                     default = M.Lit(None)
             params.append(M.Param(info.params[vname], default))
-        for param in info.aliases.values():
+        for param in info.alias_params.values():
             params.append(M.Param(param))
+        for param in info.parent_params.values():
+            params.append(M.Param(param, M.Lit(None)))
         for p in m.provider_configs:
             self.human("todo_provider", f"{m.rel}: provider {p.name} configured inside a module is not converted "
                        "(configure it in the root and pass it)", p.rng)
@@ -1346,12 +1966,17 @@ class _Lowering:
 
     def _address_map(self) -> None:
         root = self.config.root
-        env = {ref: info.backend for ref, info in self.providers.items()}
-        self._map_module(root, self.ev.root_scope(), "", "", env, 0)
+        env = {ref: ref for ref in self.providers}  # provider reference in a module → the root's
+        self._map_module(root, self.ev.root_scope(), "", "", env, 0, {})
+
+    @staticmethod
+    def _backend(root_ref: str | None, kind: str) -> str:
+        alias = root_ref.split(".", 1)[1] if root_ref and "." in root_ref else "default"
+        return f"{kind}.{alias}"
 
     def _map_module(self, m: Module, scope: Scope, tf_prefix: str, addr_prefix: str, env: dict[str, str],
-                    depth: int) -> None:
-        collisions = _collisions_of(m)
+                    depth: int, var_parents: dict[str, str | None]) -> None:
+        collisions = self._collisions(m)
         for r in m.resources.values():
             tf = tf_prefix + r.address
             if r.mode == "data":
@@ -1360,16 +1985,28 @@ class _Lowering:
                 self.entries.append({"tf": tf + suffix, "skip": "data source"})
                 continue
             local = r.provider.name if r.provider else r.implied_provider
-            kind = self.kinds.get(local, f"tf{local}")
+            t = self.t.of(m, r)
+            kind = t.kind if t.rung in ("native", "folded") else self.kinds.get(local, f"tf{local}")
             ref = str(r.provider) if r.provider else local
-            backend = env.get(ref) or f"{kind}.default"
+            backend = self._backend(env.get(ref), kind)
             name = address_name(r.name if r.address not in collisions else f"{r.name}-{_stem(r.type, '-')}")
-            node = {"type": f"{kind}:{r.type}", "backend": backend}
-            for tf_inst, key, verbatim in self._instances(r.count, r.for_each, scope, depth):
-                entry: dict[str, Any] = {"tf": tf + tf_inst,
-                                         "nodes": [{"address": addr_prefix + name + (f":{key}" if key else ""),
-                                                    **node}]}
-                if not verbatim:
+            node = {"type": t.type if t.rung == "native" else f"{kind}:{r.type}", "backend": backend}
+            for tf_inst, key, verbatim, count_index, each in self._expand(r.count, r.for_each, scope, depth):
+                entry: dict[str, Any] = {"tf": tf + tf_inst}
+                if t.rung == "folded":
+                    assert t.parent is not None
+                    parent = self._parent_address(t.parent, m, addr_prefix, var_parents, scope, depth,
+                                                  count_index, each, key)
+                    if parent is None:
+                        entry["skip"] = (f"folded into its parent's {'/'.join(t.target['property'])}; the parent "
+                                         "instance is not known at convert time")
+                    else:
+                        entry["property_of"] = {"address": parent, "path": list(t.target["property"])}
+                        if "item" in t.target:
+                            entry["property_of"]["item"] = t.target["item"]
+                else:
+                    entry["nodes"] = [{"address": addr_prefix + name + (f":{key}" if key else ""), **node}]
+                if not verbatim and "skip" not in entry:
                     entry["key"] = "slug"
                 self.entries.append(entry)
         for b in m.moved:
@@ -1397,8 +2034,46 @@ class _Lowering:
                 if child_scope is None:
                     continue
                 seg = address_name(call.name) + (f":{key}" if key else "")
+                parents: dict[str, str | None] = {}
+                for vname in self.modules[id(child)].parent_params:
+                    inner = self._var_inner(child, vname, call)
+                    parents[vname] = None if inner is None else self._parent_address(
+                        inner, m, addr_prefix, var_parents, scope, depth, count_index, each, key)
                 self._map_module(child, child_scope, f"{tf_prefix}module.{call.name}{tf_inst}.",
-                                 f"{addr_prefix}{seg}/", child_env, depth + 1)
+                                 f"{addr_prefix}{seg}/", child_env, depth + 1, parents)
+
+    def _parent_address(self, parent: Local | Out | Var, m: Module, addr_prefix: str,
+                        var_parents: dict[str, str | None], scope: Scope, depth: int, count_index: Any, each: Any,
+                        key: str) -> str | None:
+        """The Buldoz address of a fold's parent instance."""
+        if isinstance(parent, Var):
+            return var_parents.get(parent.name)
+        if isinstance(parent, Out):
+            child = m.children[parent.call]
+            inner = self._parent_address(parent.inner, child, "", {}, scope, depth, _missing(), None, "")
+            return None if inner is None else f"{addr_prefix}{address_name(parent.call)}/{inner}"
+        pr = m.resources[parent.address]
+        name = address_name(pr.name if pr.address not in self._collisions(m) else f"{pr.name}-{_stem(pr.type, '-')}")
+        if pr.count is None and pr.for_each is None or _toggle_or_one(pr.count):
+            return addr_prefix + name
+        index = parent.obj.key if isinstance(parent.obj, A.Index) else None
+        steps = parent.obj.steps if isinstance(parent.obj, A.ScopeTraversal) else []
+        if index is None and len(steps) == 2 and isinstance(steps[1], A.IndexStep):
+            value: Any = steps[1].key
+        elif index is not None:
+            if _traversal_text(index) in ("each.key", "count.index") and key.startswith("<"):
+                return f"{addr_prefix}{name}:{key}"  # the same pattern as the child's
+            res = self.ev.evaluate(index, scope.with_instance(count_index, each, Unknown({"self"})))
+            if res.status == UNKNOWN or isinstance(res.value, Unknown) or find_unknown(res.value):
+                return None
+            value = res.value
+        else:
+            return None
+        want = f"[{_plain(value)}]" if pr.count is not None else f"[{_tf_key(str(value))}]"
+        for tf_inst, pkey, _v, _c, _e in self._expand(pr.count, pr.for_each, scope, depth):
+            if tf_inst == want:
+                return f"{addr_prefix}{name}:{pkey}"
+        return None
 
     def _instances(self, count: A.Expr | None, for_each: A.Expr | None, scope: Scope,
                    depth: int) -> list[tuple[str, str, bool]]:
@@ -1462,6 +2137,9 @@ class _Lowering:
         for kind, source in sorted(self.kinds_used.items()):
             if kind == "tfterraform":
                 continue
+            if kind in self.native_kinds and source == f"buldoz/{kind}":  # a Buldoz provider (13)
+                providers[kind] = ({"source": source}, None)
+                continue
             version = self.config.lock_versions.get(source)
             entry: dict[str, Any] = {"source": f"registry.opentofu.org/{source}"}
             if version:
@@ -1481,6 +2159,10 @@ class _Lowering:
         for kind in sorted(providers):
             path = self.plain_bundles.get(kind)
             found = self.c.registries.found.get(kind)
+            if kind in self.native_kinds and self.kinds_used[kind] == f"buldoz/{kind}":
+                registries[kind] = found.pin if found is not None and found.pin else \
+                    {"path": str(found.path)} if found is not None else None
+                continue
             if path is None:
                 registries[kind] = None
                 source = self.kinds_used[kind]
@@ -1707,18 +2389,13 @@ def _local_blocks(m: Module) -> dict[int, A.Range]:
     return out
 
 
-def _name_collisions(m: Module) -> set[str]:
-    """Resource names used by several managed resources of one module."""
+def _name_collisions(m: Module, skip: set[str] | frozenset[str] = frozenset()) -> set[str]:
+    """Resource names used by several managed resources of one module (those in ``skip`` aside)."""
     counts: dict[str, int] = {}
     for r in m.resources.values():
-        if r.mode == "managed":
+        if r.mode == "managed" and r.address not in skip:
             counts[r.name] = counts.get(r.name, 0) + 1
     return {n for n, c in counts.items() if c > 1}
-
-
-def _collisions_of(m: Module) -> set[str]:
-    names = _name_collisions(m)
-    return {r.address for r in m.resources.values() if r.mode == "managed" and r.name in names}
 
 
 def _stem(tf_type: str, sep: str = "_") -> str:
@@ -1822,6 +2499,247 @@ def _toposort(nodes: dict[str, _Node]) -> list[_Node]:
         rest = sorted((n for k, n in nodes.items() if n not in out), key=lambda n: n.pos)
         out.extend(rest)
     return out
+
+
+# ---------------------------------------------------------------- native helpers (C4)
+
+
+class _Tree:
+    """Native property values by path (``*``: a list's items), in the order
+    they are first set."""
+
+    def __init__(self) -> None:
+        self.items: dict[str, Any] = {}
+
+    def put(self, path: list[str], value: M.Expr) -> bool:
+        if not path or path[0] == "*":
+            return False
+        head, rest = path[0], path[1:]
+        if not rest:
+            if isinstance(self.items.get(head), _Tree):
+                return False
+            self.items[head] = value
+            return True
+        if rest[0] == "*":
+            if len(rest) == 1:  # a scalar on a list path: a one-element list (proposal)
+                self._list(head).append(value)
+                return True
+            return False
+        sub = self.items.setdefault(head, _Tree())
+        return isinstance(sub, _Tree) and sub.put(rest, value)
+
+    def _list(self, head: str) -> list[Any]:
+        cur = self.items.get(head)
+        if not isinstance(cur, list):
+            cur = self.items[head] = []
+        return cur
+
+    def extend(self, container: list[str], item: Any) -> None:
+        node = self
+        for part in container[:-1]:
+            sub = node.items.setdefault(part, _Tree())
+            if not isinstance(sub, _Tree):
+                return
+            node = sub
+        node._list(container[-1]).append(item)
+
+    def model(self, shape: TypeShape | None, path: list[str]) -> M.DictE:
+        return M.DictE([(M.Lit(_py_key(shape, path + [k])), _tree_value(v, shape, path + [k]))
+                        for k, v in self.items.items()])
+
+    def kwargs(self, shape: TypeShape | None, base: list[str]) -> list[tuple[str, M.Expr]]:
+        return [(_py_top(shape, k) if not base else _py_key(shape, base + [k]), _tree_value(v, shape, base + [k]))
+                for k, v in self.items.items()]
+
+
+def _tree_value(v: Any, shape: TypeShape | None, path: list[str]) -> M.Expr:
+    if isinstance(v, _Tree):
+        return v.model(shape, path)
+    if isinstance(v, list):
+        elts = [x.model(shape, path + ["*"]) if isinstance(x, _Tree) else x for x in v]
+        if len(elts) == 1 and isinstance(elts[0], M.Spread):
+            return elts[0].value
+        return M.ListE(elts)
+    return v
+
+
+def _py_top(shape: TypeShape | None, prop: str) -> str:
+    """A top-level property's argument name (the bundle's ``names``, 12 § C2)."""
+    from .naming import _snake
+
+    name = shape.names.get("/" + prop) if shape is not None else None
+    return property_name(name or _snake(prop))
+
+
+def _py_key(shape: TypeShape | None, path: list[str]) -> str:
+    """A nested property's key in the program's spelling."""
+    from .naming import _snake
+
+    name = shape.names.get("/" + "/".join(path)) if shape is not None else None
+    return name or _snake(path[-1])
+
+
+_TEMPLATE = re.compile(r"\$\$|\$\{([^}]*)\}|\$((?:self|tf)\.[A-Za-z_][A-Za-z0-9_]*|[A-Za-z_][A-Za-z0-9_]*)")
+
+
+def _template_parts(template: str) -> list[tuple[str, str]]:
+    """A tfmap template as (text | tf | self | item, value) parts (tfmap.schema templates)."""
+    out: list[tuple[str, str]] = []
+
+    def text(t: str) -> None:
+        if not t:
+            return
+        if out and out[-1][0] == "text":
+            out[-1] = ("text", out[-1][1] + t)
+        else:
+            out.append(("text", t))
+
+    pos = 0
+    for mt in _TEMPLATE.finditer(template):
+        text(template[pos:mt.start()])
+        pos = mt.end()
+        if mt.group(0) == "$$":
+            text("$")
+            continue
+        ref = (mt.group(1) or mt.group(2) or "").strip()
+        if ref.startswith("self."):
+            out.append(("self", ref[5:]))
+        elif ref == "item":
+            out.append(("item", ""))
+        else:
+            out.append(("tf", ref.removeprefix("tf.")))
+    text(template[pos:])
+    return out
+
+
+def _fstr_parts(parts: list[str | M.Expr]) -> M.Expr:
+    if len(parts) == 1 and not isinstance(parts[0], str):
+        return parts[0]
+    from .exprs import _fstr
+
+    return _fstr(parts)
+
+
+def _concat_lists(values: list[M.Expr]) -> M.Expr:
+    if len(values) == 1:
+        return values[0]
+    items: list[M.Expr] = []
+    for v in values:
+        if isinstance(v, M.ListE):
+            items.extend(v.items)
+        else:
+            items.append(M.Spread(v))
+    return M.ListE(items)
+
+
+def _keyword_args(kwargs: list[tuple[str, M.Expr]]) -> list[tuple[str, M.Expr]]:
+    ok = [(k, v) for k, v in kwargs if k.isidentifier() and k not in RESOURCE_PARAMS and not _is_keyword(k)]
+    others = [(k, v) for k, v in kwargs if (k, v) not in ok]
+    if others:
+        ok.insert(0, ("args", M.DictE([(M.Lit(k), v) for k, v in others])))
+    return ok
+
+
+def _value_map(value: M.Expr, spec: dict[str, Any]) -> M.Expr:
+    """A ``value`` remap: literal values mapped here, others at synth."""
+    if isinstance(value, M.Cond) and isinstance(value.then, M.Lit) and isinstance(value.orelse, M.Lit):
+        return M.Cond(value.cond, _value_map(value.then, spec), _value_map(value.orelse, spec))
+    if "case" in spec:
+        if isinstance(value, M.Lit) and isinstance(value.value, str):
+            return M.Lit(value.value.upper() if spec["case"] == "upper" else value.value.lower())
+        return M.Call(M.Attr(value, spec["case"]))
+    pairs = [(a, b) for a, b in spec.get("map", [])]
+    if isinstance(value, M.Lit):
+        for a, b in pairs:
+            if a == value.value and type(a) is type(value.value):
+                return M.Lit(b)
+        return value
+    return M.Index(M.DictE([(M.Lit(a), M.Lit(b)) for a, b in pairs]), value)
+
+
+_UNITS = {"ms": ("t", 1), "s": ("t", 1000), "min": ("t", 60_000), "h": ("t", 3_600_000), "d": ("t", 86_400_000),
+          "B": ("b", 1), "KB": ("b", 1000), "MB": ("b", 1000**2), "GB": ("b", 1000**3), "TB": ("b", 1000**4),
+          "KiB": ("b", 1024), "MiB": ("b", 1024**2), "GiB": ("b", 1024**3), "TiB": ("b", 1024**4)}
+
+
+def _unit(value: M.Expr, spec: dict[str, str]) -> M.Expr:
+    """A ``unit`` conversion (one dimension): a literal converted here, else a product at synth."""
+    (_, a), (_, b) = _UNITS[spec["tf"]], _UNITS[spec["native"]]
+    if a == b:
+        return value
+    if isinstance(value, M.Lit) and isinstance(value.value, (int, float)) and not isinstance(value.value, bool):
+        out = value.value * a / b
+        return M.Lit(int(out) if float(out).is_integer() else out)
+    return M.Op("*", value, M.Lit(a // b)) if a > b and a % b == 0 else M.Op("/", value, M.Lit(b // a if b % a == 0 else b / a))
+
+
+def _method_of(shape: TypeShape | None, prop: list[str]) -> str | None:
+    """The ``set_``/``add_`` method of a property (the bundle's ``methods``, 12 § A9)."""
+    if shape is None:
+        return None
+    pointer = "/" + "/".join(prop)
+    stem = shape.methods.get(pointer)
+    if stem is None:
+        return None
+    node = shape.node(prop) or {}
+    return f"{'set' if len(prop) == 1 and node.get('type') == 'object' else 'add'}_{stem}"
+
+
+def _parent_desc(t: Target) -> str:
+    p = t.parent
+    if isinstance(p, Var):
+        return f"the parent given by var.{p.name} ({t.parent_address})"
+    chain = []
+    while isinstance(p, Out):
+        chain.append(f"module.{p.call}")
+        p = p.inner
+    return ".".join(chain + [t.parent_address or "?"])
+
+
+def _parse_template(template: str, value: str) -> dict[str, str] | None:
+    """An import id parsed back into attributes by its template (``$role:$name``)."""
+    parts = _template_parts(template)
+    pattern = ""
+    names: list[str] = []
+    for i, (kind, v) in enumerate(parts):
+        if kind == "text":
+            pattern += re.escape(v)
+        else:
+            names.append(v)
+            pattern += "(.+)" if i == len(parts) - 1 else "(.+?)"
+    mt = re.fullmatch(pattern, value)
+    if mt is None:
+        return None
+    return dict(zip(names, mt.groups(), strict=True))
+
+
+def _native_path_text(text: str, t: Target, shape: TypeShape | None) -> str | None:
+    """An ``ignore_changes`` path in the native type's program spelling."""
+    head, _, rest = text.partition(".")
+    spec = ((t.entry or {}).get("attrs") or {}).get(head) or {}
+    if spec.get("tags"):
+        path = list(spec.get("path") or ["Tags"])
+    elif "path" in spec and "*" not in spec["path"]:
+        path = list(spec["path"])
+    else:
+        return None
+    out = [_py_top(shape, path[0])] + [_py_key(shape, path[:i + 1]) for i in range(1, len(path))]
+    return ".".join(out + ([rest] if rest else []))
+
+
+def _reaches(nodes: dict[str, _Node], start: set[str], target: str) -> bool:
+    """A dependency path from ``start`` to ``target`` among the module's nodes."""
+    seen: set[str] = set()
+    stack = [d for d in start if d in nodes]
+    while stack:
+        k = stack.pop()
+        if k == target:
+            return True
+        if k in seen:
+            continue
+        seen.add(k)
+        stack.extend(d for d in nodes[k].deps if d in nodes and d not in seen)
+    return False
 
 
 def lower(config: Config, classifier: Classifier, shapes: Shapes, kinds: dict[str, str], *, stack: str,

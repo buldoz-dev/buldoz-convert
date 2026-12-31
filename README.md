@@ -5,9 +5,10 @@
 Paired with `bdz import terraform`, converted code plus imported state gives a
 zero-diff migration.
 
-Status: build steps C3 (the Python program on plain targets) and C6 (local
-modules as components), and from C9 policy documents and the caller
-identity's account. Design and build order: the engine repository's
+Status: build steps C3 (the Python program on plain targets), C4 (native
+targets from the provider's tfmap: types, attribute transforms, folds into
+parents) and C6 (local modules as components), and from C9 policy documents
+and the caller identity's account. Design and build order: the engine repository's
 [`docs/plan/tf-convert.md`](https://github.com/buldoz-dev/buldoz/blob/main/docs/plan/tf-convert.md).
 
 Provider-specific data (the Terraform → native attribute map, `tfmap.json`)
@@ -19,7 +20,8 @@ Licence: Apache-2.0.
 
 ```sh
 bdz convert ./infra [--registries tfaws=<plain bundle>] [--registries aws=<bundle with a tfmap>] \
-    [--schema hashicorp/aws=<recording>] [--env prod=prod.tfvars] [--out ./infra/buldoz] [--dry-run] [--json]
+    [--schema hashicorp/aws=<recording>] [--env prod=prod.tfvars] [--out ./infra/buldoz] [--dry-run] [--json] \
+    [--plain hashicorp/aws]
 ```
 
 The registry bundles of the configuration's providers are found the way
@@ -43,10 +45,20 @@ prints the report without writing anything.
 What it writes (`--out`, default `<dir>/buldoz`; a non-empty directory is
 refused unless it holds an earlier conversion):
 
-- `main.py`: the root module. Every resource is on its plain `tf<name>:`
-  type (Terraform's type and attribute names: build step C3), in dependency
-  order, each with its origin comment (`# main.tf:12 aws_s3_bucket.logs`);
-  variables read `Config`, outputs are exports, providers are backends.
+- `main.py`: the root module, in dependency order, each declaration with its
+  origin comment (`# main.tf:12 aws_s3_bucket.logs`); variables read
+  `Config`, outputs are exports, providers are backends. Each resource is
+  on the native type its provider's tfmap names (`aws.iam.Role`, its
+  attributes renamed and transformed by the entry: JSON policy strings as
+  objects, map-form tags, `name_prefix` → autoname, dropped and
+  `state_only` attributes noted), folded into its parent's property when
+  the entry says so (an attachment: `managed_policy_arns=[…]` on a parent
+  of the same module, else `role.add_managed_policy_arn(…)`, through module
+  outputs and variables too), or on its plain `tf<name>:` type (Terraform's
+  type and attribute names) when the provider has no tfmap, the type no
+  entry, the parent is not in the program, or `--plain` names the
+  provider. A provider whose resources need both is declared once per kind
+  (`aws_default` and `aws_default_plain`).
 - `modules/<name>.py`: each local module once, a `ComponentResource`
   (variables → keyword parameters, outputs → attributes, configuration
   aliases → provider parameters), or, without resources, a function
@@ -56,8 +68,11 @@ refused unless it holds an earlier conversion):
 - `buldoz.toml`: `[config]` from tfvars and provider settings, `[env.*]`
   from `--env`, `[providers]` with the lock file's versions, `[registries]`,
   `[credentials.*]` from `assume_role`/`profile`, a `[store]` suggestion.
-- `tf-address-map.json`: each Terraform address's Buldoz address, for
-  `bdz import terraform` (engine `tf-address-map.schema.json`).
+- `tf-address-map.json`: each Terraform address's Buldoz node (address, native
+  or plain type, backend) or the parent property it was folded into
+  (`property_of`: the parent's address, the property path, the item
+  template), for `bdz import terraform` (engine `tf-address-map.schema.json`;
+  the identifiers come from the tfmap's `import` rules).
 - `CONVERSION.md`: the report's "needs a human" checklist.
 
 Data sources the converter writes today:
@@ -84,9 +99,10 @@ tfmap entry wins.
 
 What a later build step converts is a `TODO(bdz convert)` comment in the
 code, a `_tf.todo("<the Terraform expression>")` value (None: the property is
-left out), and an item of the report: native targets (C4), other data
-sources (lookups, `Type.get`, `terraform_remote_state`: C9), registry and
-git modules (C8).
+left out), and an item of the report: `split`/`extra` structure and
+mechanisms other than `adopt_default` (C4 follow-ups), other data sources
+(lookups, `Type.get`, `terraform_remote_state`: C9), registry and git
+modules (C8).
 
 The shapes of plain types (which names are blocks, how they nest, their
 Python names) come from the plain bundle of the kind (found installed, or `--registries
@@ -101,7 +117,8 @@ list of objects.
   the lock file);
 - `evaluate.py`, `functions.py`, `values.py`, `num.py`: the partial evaluator
   and the Terraform function subset;
-- `registries.py`, `classify.py`: the ladders, through each bundle's `tfmap.json`;
+- `registries.py`, `targets.py`, `classify.py`: the ladders, through each bundle's `tfmap.json`
+  (`targets.py`: what each resource becomes, its fold's parent);
 - `policy.py`: `aws_iam_policy_document` as the document (its rules in `templates/_tf.py`);
 - `lower.py`, `exprs.py`, `model.py`: the lowering into the language-neutral
   program model (declarations, modules, providers, the address map) and the
@@ -149,4 +166,10 @@ uvx ruff@0.17.8 check .
   dependency) with the plain bundle generated from the fake twin's recorded
   schema; `ruff check` and `ruff format --check` run on it with ruff's
   defaults. `BULDOZ_UPDATE_SNAPSHOTS=1 uv run pytest tests/test_program.py`
-  rewrites them.
+  rewrites them. The C3 cases (`plain`, `policy`) stay on the plain path
+  (`--plain buldoz/fake`); `native` is a Terraform-shaped twin of the fake
+  (`example/shaped`: snake_case names, JSON strings, `name_prefix`, units,
+  enum spellings, attachment resources) whose own tfmap
+  (`tests/cases/native/tfmap/`, compiled into a copy of the fake bundle by
+  the `shaped_bundle` fixture) maps it onto the fake's native types, with a
+  recording (`recording.json`) for its plain fallbacks.

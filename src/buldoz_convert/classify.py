@@ -32,11 +32,10 @@ from .evaluate import ERROR, UNKNOWN, Evaluator, Scope, _Trace, for_each_items, 
 from .functions import FUNCTIONS, NONDETERMINISTIC
 from .hcl import ast as A
 from .registries import ProviderSchema, Registries, builtin_catalog
+from .targets import BUILT_MECHANISMS, Local, Out, Targets, Var
 from .values import EvalError, Unknown, json_encode
 
 __all__ = ["BUILT_MECHANISMS", "Classifier", "function_rung"]
-
-BUILT_MECHANISMS = frozenset({"adopt_default", "command"})  # tf-convert § Group 3: built today
 
 # Function ladder (tf-convert § Expressions, Functions)
 BY_DESIGN = frozenset({"timestamp", "plantimestamp", "uuid", "bcrypt", "file", "fileset", "filebase64",
@@ -106,9 +105,11 @@ class Classifier:
     registries: Registries
     schemas: dict[str, ProviderSchema] = field(default_factory=dict)  # provider source → schema
     kinds: dict[str, str] = field(default_factory=dict)  # provider local name → plain kind (--kind)
+    plain: set[str] = field(default_factory=set)  # provider sources kept on the plain path (--plain)
 
     def __post_init__(self) -> None:
         self.ev = Evaluator(self.config)
+        self.targets = Targets(self.config, self.registries, self.kinds, self.plain)
         self.resources: list[dict[str, Any]] = []
         self.data_sources: list[dict[str, Any]] = []
         self.modules: list[dict[str, Any]] = []
@@ -277,71 +278,38 @@ class Classifier:
         plain_target = {"type": f"{kind}:{r.type}"}
         self._schema_check(r, source, address)
         self._resource_notes(r, address)
-        found = self.registries.tfmaps.get(source)
-        if found is None:
-            out.update(rung="plain", target=plain_target, reason=f"no registry bundle maps {source}")
+        decided = self.targets.of(m, r)
+        if decided.entry is None:
+            rung = "plain" if self.targets.native_ns(source) is None else "fallback"
+            out.update(rung=rung, target=plain_target, reason=decided.reason)
             return out
-        ns, tfmap = found
-        entry = tfmap.types.get(r.type)
-        if entry is None:
-            why = tfmap.unusable.get(f"types.{r.type}")
-            reason = f"tfmap entry unusable: {why}" if why else "no tfmap entry (no native equivalent known)"
-            out.update(rung="fallback", target=plain_target, reason=reason)
-            return out
+        entry = decided.entry
         out["tfmap"] = entry.get("origin", "generated")
         target = entry["target"]
         inst_scope = self._instance_scope(scope, r)
-        if "type" in target and "mechanism" not in target:
+        if decided.rung == "native" and "mechanism" not in target:
             out.update(rung="native", target={"type": target["type"]})
             extra = [e for e in target.get("extra", []) if _attr_set(r.config, e.get("when"))]
             if extra:
                 out["target"]["extra"] = [{"suffix": e["suffix"], "type": e["type"]} for e in extra]
             out["attributes"] = self._attributes(r, entry, inst_scope, address, skip=set())
-        elif "property" in target:
-            parent = self._parent(r, target, m)
-            if parent is None or parent.startswith("module."):
-                reason = ("parent reached through a module output (followed in build step C6)" if parent
-                          else "parent not in the program")
-                out.update(rung="fallback", target=plain_target, reason=reason)
-                return out
-            folded: dict[str, Any] = {"parent": prefix + parent, "property": target["property"]}
+        elif decided.rung == "folded":
+            parent = _parent_text(decided.parent, decided.parent_address or "", prefix)
+            folded: dict[str, Any] = {"parent": parent, "property": target["property"]}
             for key in ("method", "item", "exclusive"):
                 if key in target:
                     folded[key] = target[key]
             out.update(rung="folded", target=folded)
             if target.get("exclusive"):
-                self._difference("exclusive_list", f"{prefix + parent}: {'/'.join(target['property'])} becomes an "
+                self._difference("exclusive_list", f"{parent}: {'/'.join(target['property'])} becomes an "
                                  "exclusive list (items attached outside the program are detached)", address)
             skip = set(target["parent_by"]) | {ref for ref in _template_refs(target.get("item", ""))}
             out["attributes"] = self._attributes(r, entry, inst_scope, address, skip=skip)
-        elif "mechanism" in target:
-            mech = target["mechanism"]
-            if mech in BUILT_MECHANISMS:
-                out.update(rung="mechanism", target={k: v for k, v in target.items()})
-            else:
-                out.update(rung="fallback", target=plain_target, reason=f"mechanism {mech!r} not built yet")
+        elif decided.rung == "native":  # a built mechanism on a native type (adopt_default)
+            out.update(rung="mechanism", target={k: v for k, v in target.items()})
         else:
-            out.update(rung="fallback", target=plain_target, reason=target.get("plain", "plain"))
+            out.update(rung="fallback", target=plain_target, reason=decided.reason)
         return out
-
-    def _parent(self, r: Resource, target: dict[str, Any], m: Module) -> str | None:
-        """The parent's address, found through the reference ``parent_by`` names
-        (``role = aws_iam_role.worker.name``); ``module.…`` when it comes through
-        a module output; None when no reference names it."""
-        for attr, parent_attr in target["parent_by"].items():
-            a = r.config.attributes.get(attr)
-            if a is None:
-                continue
-            for node in A.walk(a.expr):
-                if not isinstance(node, A.ScopeTraversal):
-                    continue
-                if node.root == target["parent"] and node.steps and isinstance(node.steps[0], A.Attr):
-                    rest = [s for s in node.steps[1:] if isinstance(s, A.Attr)]
-                    if rest and rest[0].name == parent_attr and f"{node.root}.{node.steps[0].name}" in m.resources:
-                        return f"{node.root}.{node.steps[0].name}"
-                if node.root == "module" and node.steps:
-                    return f"module.{node.steps[0].name}"  # type: ignore[union-attr]
-        return None
 
     def _attributes(self, r: Resource, entry: dict[str, Any], scope: Scope, address: str,
                     skip: set[str]) -> dict[str, Any]:
@@ -584,6 +552,20 @@ class Classifier:
                                    "origin": _origin(expr.rng)})
         for child in _children(expr):
             self._calls_in(child, scope, env)
+
+
+def _parent_text(parent: Local | Out | Var | None, address: str, prefix: str) -> str:
+    """The parent as the report names it: its Terraform address (module
+    calls included), from where the folded resource is (``prefix``); one
+    given by a module variable is named where its caller declares it."""
+    if isinstance(parent, Out):
+        return prefix + f"module.{parent.call}." + _parent_text(parent.inner, address, "")
+    if isinstance(parent, Var):
+        _cm, call, inner = parent.calls[0]  # every call is a single instance (targets)
+        return _parent_text(inner, address, prefix.removesuffix(f"module.{call.name}."))
+    if isinstance(parent, Local):
+        return prefix + parent.address
+    return prefix + address
 
 
 def _missing() -> Any:

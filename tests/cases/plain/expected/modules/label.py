@@ -21,7 +21,6 @@ class Label(ComponentResource):
         # modules/label/main.tf:10 data.fake_caller_identity.me: the backend's facts (account), read where used
 
         # modules/label/main.tf:12 fake_single.this
-        # TODO(bdz convert): native target fake:Single (build step C4); written on the plain path
         self.this = tffake.fake_single(
             "this", name=name, value=value_, opts=ResourceOptions(parent=self)
         )

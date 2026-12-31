@@ -40,9 +40,11 @@ def versioned(bundle: Path, version: str, out: Path) -> Path:
 
 
 def written(tmp_path: Path, args: list[str], capsys) -> tuple[Path, dict]:
+    """Convert on the plain path (``--plain buldoz/fake``: the plain bundle is
+    the one discovered; the native fake bundle only maps)."""
     out = tmp_path / "program"
     report = tmp_path / "report.json"
-    assert cli.command([*args, "--out", str(out), "--report", str(report)]) == 0
+    assert cli.command([*args, "--plain", "buldoz/fake", "--out", str(out), "--report", str(report)]) == 0
     capsys.readouterr()
     return out, json.loads(report.read_text())
 
